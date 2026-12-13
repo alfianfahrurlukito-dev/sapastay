@@ -91,8 +91,14 @@ def hotel_signup(payload: HotelSignupRequest, response: Response, db: Session = 
         path="/",
     )
     logger.info("Hotel sign-up created client %s (%s)", client.id, slug)
+    # When wildcard portal hosting is configured, send the new hotel to its
+    # own subdomain; otherwise the path-based portal URL on this host.
+    base_domain = settings.portal_wildcard_base_domain.strip().lower().lstrip(".")
+    billing_path = f"/portal/{slug}/settings/billing"
+    if base_domain:
+        billing_path = f"https://{slug}.{base_domain}/settings/billing"
     return {
         "client_id": str(client.id),
         "portal_slug": slug,
-        "billing_path": f"/portal/{slug}/settings/billing",
+        "billing_path": billing_path,
     }

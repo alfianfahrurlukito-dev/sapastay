@@ -126,6 +126,13 @@ class Settings(BaseSettings):
     # the note that the multi-domain gateway has to be enabled first.
     portal_domain_cname_target: str = ""
 
+    # Optional wildcard portal hosting: when set (e.g. "sapastay.ai.id"),
+    # a request to <portal_slug>.<this domain> resolves to that client's
+    # portal, so sign-ups land on their own subdomain. Requires a wildcard
+    # DNS record for *.<domain> pointing at this server and a wildcard TLS
+    # certificate in front of it; empty disables the fallback.
+    portal_wildcard_base_domain: str = ""
+
     model_config = SettingsConfigDict(
         env_file=(REPO_ROOT / ".env", APP_DIR / ".env"),
         env_file_encoding="utf-8",

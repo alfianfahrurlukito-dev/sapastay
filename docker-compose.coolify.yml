@@ -29,6 +29,9 @@ services:
       WHATSAPP_BRIDGE_URL: http://whatsapp:3101
       BACKEND_URL: http://api:8000
       FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL to the public HTTPS origin}
+      # Wildcard portal hosting base (e.g. sapastay.ai.id) for per-hotel
+      # subdomains; empty keeps path-based /portal/<slug> URLs.
+      PORTAL_WILDCARD_BASE_DOMAIN: ${PORTAL_WILDCARD_BASE_DOMAIN:-}
       COOKIE_SECURE: "true"
       COOKIE_SAMESITE: lax
       ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-10080}
