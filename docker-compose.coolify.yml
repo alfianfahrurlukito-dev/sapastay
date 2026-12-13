@@ -111,8 +111,20 @@ services:
     restart: unless-stopped
 
 configs:
+  # Inline instead of file: ./docker/Caddyfile — Coolify does not preserve
+  # repository files for bind mounts in the deployment artifact, so a file
+  # reference fails with "bind source path does not exist" (observed in
+  # practice). Same routing as docker/Caddyfile.
   gateway:
-    file: ./docker/Caddyfile
+    content: |
+      :80 {
+        handle /api/* {
+          reverse_proxy api:8000
+        }
+        handle {
+          reverse_proxy web:3000
+        }
+      }
 
 volumes:
   backend_storage:
