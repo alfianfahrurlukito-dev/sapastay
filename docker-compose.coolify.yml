@@ -84,9 +84,14 @@ services:
     expose:
       - "3101"
     # /data is created bridge-owned in the whatsapp image, so a fresh volume
-    # inherits write access for the bridge user (uid 10001).
+    # inherits write access for the bridge user (uid 10001). This volume has
+    # a new name on purpose: the first Coolify deploy created the old
+    # whatsapp_data volume root-owned (mountpoint created by Docker), and
+    # Coolify refuses to delete a volume still referenced by the compose
+    # file — renaming here makes Coolify provision a fresh, correctly-owned
+    # volume and leaves the stale one orphaned.
     volumes:
-      - whatsapp_data:/data
+      - whatsapp_sessions:/data
     depends_on:
       api:
         condition: service_healthy
@@ -138,4 +143,4 @@ configs:
 
 volumes:
   backend_storage:
-  whatsapp_data:
+  whatsapp_sessions:
