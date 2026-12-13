@@ -47,7 +47,7 @@ export default function PortalLoginPage() {
   return (
     <main className="access-page agency-access">
       <header className="access-topbar">
-        <div className="access-brand"><span className="openlivery-icon"><img src="/brand/sapastay-mark.svg" alt="" /></span><strong>SapaStay</strong></div>
+        <div className="access-brand"><span className="sapastay-icon"><img src="/brand/sapastay-mark.svg" alt="" /></span><strong>SapaStay</strong></div>
       </header>
       <div className="access-layout">
         <section className="access-intro">

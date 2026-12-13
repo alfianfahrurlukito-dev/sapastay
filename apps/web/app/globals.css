@@ -1736,6 +1736,10 @@ button.back-link { padding: 0; border: 0; background: transparent; cursor: point
 .brand .openlivery-icon img { width: 106px !important; height: 106px !important; top: -36px; left: -14px; }
 .preview-logo.openlivery-icon { width: 30px !important; height: 30px !important; min-width: 30px; }
 .preview-logo.openlivery-icon img { width: 106px !important; height: 106px !important; top: -36px; left: -14px; }
+/* SapaStay arch mark (square SVG): shown whole, unlike the upstream icon
+   which is a cropped region of a wide logo sheet. */
+.sapastay-icon { width: 32px; height: 32px; flex: 0 0 auto; display: inline-flex; }
+.sapastay-icon img { width: 100%; height: 100%; display: block; }
 
 .brand-row { padding-bottom: 14px; }
 .brand { color: var(--accent-text); font-size: 16px; font-weight: 700; }
