@@ -2,6 +2,7 @@ import asyncio
 import logging
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 
 import csv
 import io
@@ -16,11 +17,13 @@ from pydantic import BaseModel, Field
 
 from ..config import get_settings
 from ..database import get_db, new_session
-from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, Message, PortalUser, PushDevice, Team, WhatsAppChannel, WhatsAppCloudChannel, now_utc
-from ..portal_permissions import CANNED_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
+from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, LedgerEntry, Message, PortalUser, PushDevice, Team, WhatsAppChannel, WhatsAppCloudChannel, now_utc
+from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
 from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
+from ..services import midtrans
+from ..services.billing import billing_configured, create_invoice, effective_ai_credit, resolve_billing_tier, subscription_price_idr
 from ..schemas import ConversationFacets, ConversationReportPage
 from ..schemas import (
     ContactBlockOptions,
@@ -362,6 +365,109 @@ def portal_me(
         "user_email": user.email if user else None,
         "role": user.role if user else None,
         "permissions": sorted(permissions_for(user.role)) if user else [],
+    }
+
+
+class PortalInvoiceCreate(BaseModel):
+    """A self-service payment from the portal's Billing tab."""
+
+    kind: Literal["topup", "subscription", "pms_setup"] = "topup"
+    tier: Literal["essential", "complete"] | None = None
+    amount_idr: int | None = None
+
+
+@router.get("/{slug}/billing", dependencies=[Depends(require_permission(BILLING_MANAGE))])
+def portal_billing(
+    slug: str,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    """The business's balances and plan prices, for the portal Billing tab.
+    Admin only: agents work the inbox and never see money."""
+    settings = get_settings()
+    ai_credit, ai_credit_expires_at = effective_ai_credit(client)
+    entries = db.execute(
+        select(LedgerEntry)
+        .where(LedgerEntry.client_id == client.id, LedgerEntry.agency_id == client.agency_id)
+        .order_by(LedgerEntry.created_at.desc())
+        .limit(20)
+    ).scalars().all()
+    return {
+        "billing_configured": billing_configured(),
+        "billing_tier": resolve_billing_tier(client.billing_tier),
+        "wallet_balance_idr": client.wallet_balance_idr,
+        "ai_credit_balance_idr": ai_credit,
+        "ai_credit_expires_at": ai_credit_expires_at,
+        "subscription_expires_at": client.subscription_expires_at,
+        "pms_setup_paid_at": client.pms_setup_paid_at,
+        "plans": {
+            "essential": {
+                "price_idr": settings.billing_essential_price_idr,
+                "credit_idr": settings.billing_essential_credit_idr,
+                "days": settings.billing_subscription_days,
+            },
+            "complete": {
+                "price_idr": settings.billing_subscription_price_idr,
+                "credit_idr": settings.billing_complete_credit_idr,
+                "days": settings.billing_subscription_days,
+            },
+            "pms_setup": {
+                "price_idr": settings.billing_pms_setup_price_idr,
+                "paid": client.pms_setup_paid_at is not None,
+            },
+            "topup_min_idr": midtrans.MIN_INVOICE_IDR,
+        },
+        "recent_entries": [
+            {
+                "kind": entry.kind,
+                "amount_idr": entry.amount_idr,
+                "tokens": entry.tokens,
+                "note": entry.note,
+                "created_at": entry.created_at,
+            }
+            for entry in entries
+        ],
+    }
+
+
+@router.post("/{slug}/billing/invoices", dependencies=[Depends(require_permission(BILLING_MANAGE))])
+def portal_create_billing_invoice(
+    slug: str,
+    payload: PortalInvoiceCreate,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    """Start a self-service payment; the signed Midtrans notification is
+    what credits the balance, never this response."""
+    if not billing_configured():
+        raise HTTPException(status_code=503, detail="Billing is not configured on this deployment")
+    settings = get_settings()
+    tier = resolve_billing_tier(payload.tier, client.billing_tier)
+    amount = payload.amount_idr
+    if amount is None and payload.kind == "subscription":
+        amount = subscription_price_idr(settings, tier)
+    if amount is None and payload.kind == "pms_setup":
+        amount = settings.billing_pms_setup_price_idr
+    if amount is None or amount < midtrans.MIN_INVOICE_IDR:
+        raise HTTPException(
+            status_code=422,
+            detail=f"amount_idr must be at least Rp{midtrans.MIN_INVOICE_IDR:,}",
+        )
+    try:
+        invoice = create_invoice(
+            db,
+            client=client,
+            kind=payload.kind,
+            amount_idr=amount,
+            tier=tier,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {
+        "payment_url": invoice.get("redirect_url"),
+        "order_id": invoice.get("order_id"),
+        "amount_idr": amount,
+        "kind": payload.kind,
     }
 
 

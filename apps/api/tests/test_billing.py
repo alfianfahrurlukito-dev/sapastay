@@ -6,7 +6,7 @@ run against the per-test database.
 """
 
 import hashlib
-from datetime import timedelta
+from datetime import timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -29,18 +29,19 @@ def billing_on(monkeypatch):
 
 
 def _seed_client(tier="essential", **balances):
-    agency = Agency(name="Billing agency", slug=f"billing-{new_uuid().hex[:8]}")
-    client = Client(
-        agency=agency,
-        name="Hotel Billing",
-        portal_slug=f"hotel-{new_uuid().hex[:8]}",
-        billing_tier=tier,
-        **balances,
-    )
     with TestingSession() as db:
+        agency = Agency(name="Billing agency", slug=f"billing-{new_uuid().hex[:8]}")
+        db.add(agency)
+        db.flush()
+        client = Client(
+            agency_id=agency.id,
+            name="Hotel Billing",
+            portal_slug=f"hotel-{new_uuid().hex[:8]}",
+            billing_tier=tier,
+            **balances,
+        )
         db.add(client)
         db.commit()
-        db.refresh(client)
         return client.id, client.agency_id
 
 
@@ -138,7 +139,10 @@ def test_subscription_grants_tier_credit_not_wallet(billing_on):
         assert client.billing_tier == "essential"
         assert client.wallet_balance_idr == 0
         assert client.ai_credit_balance_idr == 50_000
-        assert client.subscription_expires_at > before + timedelta(days=29)
+        expires_at = client.subscription_expires_at
+        if expires_at.tzinfo is None:  # SQLite drops tzinfo; Postgres keeps it.
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        assert expires_at > before + timedelta(days=29)
         assert client.ai_credit_expires_at == client.subscription_expires_at
         entries = _ledger(db, client_id)
         assert [e.kind for e in entries] == ["subscription"]
@@ -298,25 +302,42 @@ def test_debit_is_skipped_when_billing_is_disabled(monkeypatch):
 # --- Balance endpoint ---
 
 
-def test_balance_endpoint_reports_tier_and_credit(authenticated_client):
-    with TestingSession() as db:
-        agency_id = db.query(User).filter_by(email="ana@prisma.com").one().agency_id
-    future = now_utc() + timedelta(days=10)
-    client = Client(
-        agency_id=agency_id,
-        name="Balance Hotel",
-        portal_slug="balance-hotel",
-        billing_tier="essential",
-        wallet_balance_idr=12_345,
-        ai_credit_balance_idr=40_000,
-        ai_credit_expires_at=future,
-    )
-    with TestingSession() as db:
-        db.add(client)
-        db.commit()
-        client_id = client.id
+def test_balance_endpoint_reports_tier_and_credit(client):
+    # Seed the agency, its owner, and the hotel directly (the registration
+    # endpoint takes a Postgres-only table lock), then log in as the owner.
+    from app.security import hash_password
 
-    response = authenticated_client.get(f"/api/billing/clients/{client_id}/balance")
+    future = now_utc() + timedelta(days=10)
+    with TestingSession() as db:
+        agency = Agency(name="Balance agency", slug="balance-agency")
+        db.add(agency)
+        db.flush()
+        db.add(User(
+            agency_id=agency.id,
+            name="Billing Owner",
+            email="billing-owner@example.com",
+            password_hash=hash_password("billing-password-123"),
+        ))
+        hotel = Client(
+            agency_id=agency.id,
+            name="Balance Hotel",
+            portal_slug="balance-hotel",
+            billing_tier="essential",
+            wallet_balance_idr=12_345,
+            ai_credit_balance_idr=40_000,
+            ai_credit_expires_at=future,
+        )
+        db.add(hotel)
+        db.commit()
+        client_id = hotel.id
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "billing-owner@example.com", "password": "billing-password-123"},
+    )
+    assert login.status_code == 200, login.text
+
+    response = client.get(f"/api/billing/clients/{client_id}/balance")
     assert response.status_code == 200
     body = response.json()
     assert body["billing_tier"] == "essential"
@@ -324,3 +345,89 @@ def test_balance_endpoint_reports_tier_and_credit(authenticated_client):
     assert body["ai_credit_balance_idr"] == 40_000
     assert body["ai_credit_expires_at"] is not None
     assert body["pms_setup_paid_at"] is None
+
+
+# --- Portal self-service billing (admin only) ---
+
+
+def _portal_billing_setup(client):
+    customer = client.post(
+        "/api/clients",
+        json={"name": "Portal Billing Hotel", "is_active": True},
+    ).json()
+    # First person becomes the admin; the second stays an agent.
+    client.post(
+        f"/api/clients/{customer['id']}/portal-users",
+        json={"name": "Ana Owner", "email": "ana@portal-billing.test", "password": "secure-portal"},
+    )
+    client.post(
+        f"/api/clients/{customer['id']}/portal-users",
+        json={"name": "Pablo Staff", "email": "pablo@portal-billing.test", "password": "secure-portal"},
+    )
+    client.patch(f"/api/clients/{customer['id']}/portal", json={"portal_enabled": True})
+    return customer
+
+
+def test_portal_billing_admin_can_view_and_agent_cannot(authenticated_client, billing_on):
+    customer = _portal_billing_setup(authenticated_client)
+    slug = customer["portal_slug"]
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "pablo@portal-billing.test", "password": "secure-portal"},
+    )
+    assert authenticated_client.get(f"/api/portal/{slug}/billing").status_code == 403
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "ana@portal-billing.test", "password": "secure-portal"},
+    )
+    response = authenticated_client.get(f"/api/portal/{slug}/billing")
+    assert response.status_code == 200
+    body = response.json()
+    settings = get_settings()
+    assert body["billing_configured"] is True
+    assert body["plans"]["essential"]["price_idr"] == settings.billing_essential_price_idr
+    assert body["plans"]["complete"]["price_idr"] == settings.billing_subscription_price_idr
+    assert body["plans"]["pms_setup"]["paid"] is False
+    assert body["plans"]["topup_min_idr"] == 10_000
+    assert body["recent_entries"] == []
+
+
+def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authenticated_client, billing_on, monkeypatch):
+    customer = _portal_billing_setup(authenticated_client)
+    slug = customer["portal_slug"]
+    calls = {}
+
+    def fake_create_invoice(db, *, client, kind, amount_idr, tier=None, **kwargs):
+        calls.update(client_id=client.id, kind=kind, amount_idr=amount_idr, tier=tier)
+        return {"redirect_url": "https://pay.example.test/x", "order_id": "ol-portal-test"}
+
+    monkeypatch.setattr("app.routers.portal.create_invoice", fake_create_invoice)
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "pablo@portal-billing.test", "password": "secure-portal"},
+    )
+    refused = authenticated_client.post(
+        f"/api/portal/{slug}/billing/invoices", json={"kind": "topup", "amount_idr": 50_000}
+    )
+    assert refused.status_code == 403
+    assert calls == {}
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "ana@portal-billing.test", "password": "secure-portal"},
+    )
+    response = authenticated_client.post(
+        f"/api/portal/{slug}/billing/invoices",
+        json={"kind": "subscription", "tier": "essential"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["payment_url"] == "https://pay.example.test/x"
+    assert body["order_id"] == "ol-portal-test"
+    assert calls["client_id"] == customer["id"]
+    assert calls["kind"] == "subscription"
+    assert calls["tier"] == "essential"
+    assert calls["amount_idr"] == get_settings().billing_essential_price_idr

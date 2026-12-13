@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, MessageSquareText, Tag, Users } from "lucide-react";
+import { FileText, MessageSquareText, Tag, Users, Wallet } from "lucide-react";
 import { SectionTabs, type SectionTab } from "@/components/section-tabs";
 import { useT } from "@/lib/i18n";
+import { BillingView } from "./billing";
 import { CannedRepliesView } from "./canned";
 import { TagsView } from "./tags";
 import { TeamsView } from "./teams";
 import { TemplatesView } from "./templates";
 
-type Tab = "teams" | "tags" | "canned" | "templates";
-const MANAGES: Record<Tab, string> = { teams: "teams.manage", tags: "tags.manage", canned: "canned.manage", templates: "templates.manage" };
+type Tab = "teams" | "tags" | "canned" | "templates" | "billing";
+const MANAGES: Record<Tab, string> = { teams: "teams.manage", tags: "tags.manage", canned: "canned.manage", templates: "templates.manage", billing: "billing.manage" };
 
 /** Whether the person can manage anything here. Someone who cannot has no
  * Settings on a desktop: their own preferences live in the account menu. */
@@ -33,6 +34,7 @@ export function SettingsView({ slug, templatesSupported, can, tab: initialTab, o
     ...(can("tags.manage") ? [{ id: "tags" as const, label: t("portal.contacts.tags.manageTitle"), icon: Tag }] : []),
     ...(can("canned.manage") ? [{ id: "canned" as const, label: t("portal.canned.manageTitle"), icon: MessageSquareText }] : []),
     ...(can("templates.manage") ? [{ id: "templates" as const, label: t("portal.inbox.nav.templates"), icon: FileText }] : []),
+    ...(can("billing.manage") ? [{ id: "billing" as const, label: t("portal.billing.nav"), icon: Wallet }] : []),
   ];
   return <div className="portal-settings">
     <SectionTabs<Tab> tabs={tabs} value={tab} onChange={setTab} />
@@ -40,5 +42,6 @@ export function SettingsView({ slug, templatesSupported, can, tab: initialTab, o
     {tab === "tags" && can("tags.manage") && <TagsView base={`${base}/tags`} canManage />}
     {tab === "canned" && can("canned.manage") && <CannedRepliesView slug={slug} canManage />}
     {tab === "templates" && can("templates.manage") && <section className="form-section"><div className="section-copy"><h2>{t("portal.inbox.nav.templates")}</h2><p>{t("portal.settings.templatesCopy")}</p></div><div className="form-fields"><TemplatesView base={base} supported={templatesSupported} canManage /></div></section>}
+    {tab === "billing" && can("billing.manage") && <BillingView slug={slug} />}
   </div>;
 }

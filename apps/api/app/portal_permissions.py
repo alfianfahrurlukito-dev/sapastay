@@ -28,6 +28,8 @@ CANNED_MANAGE = "canned.manage"
 TEAMS_MANAGE = "teams.manage"
 # The reports tab.
 REPORTS_VIEW = "reports.view"
+# See balances and pay for subscriptions, top-ups, and the PMS setup fee.
+BILLING_MANAGE = "billing.manage"
 
 PERMISSIONS: tuple[str, ...] = (
     INBOX_DELETE,
@@ -37,6 +39,7 @@ PERMISSIONS: tuple[str, ...] = (
     CANNED_MANAGE,
     TEAMS_MANAGE,
     REPORTS_VIEW,
+    BILLING_MANAGE,
 )
 
 ROLES: dict[str, frozenset[str]] = {
