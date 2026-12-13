@@ -1,9 +1,9 @@
-# Deploying on Coolify + Neon, billing with Midtrans
+# Deploying on Coolify + Neon, billing with Poketo
 
 This guide is the deployment this fork is maintained for: one VPS running
 [Coolify](https://coolify.io), Postgres on [Neon](https://neon.tech), source
 in your own GitHub fork, and client billing (subscription + wallet top-up)
-through [Midtrans](https://midtrans.com) Snap invoices (QRIS, virtual account, e-wallet, card).
+through [Poketo](https://poketo.id) invoices (QRIS, virtual account, card).
 
 ## Why this base repository
 
@@ -14,7 +14,7 @@ through [Midtrans](https://midtrans.com) Snap invoices (QRIS, virtual account, e
 | Multi-client selling | One installation = the agency (you); each hotel/villa is a client workspace with its own portal, agents, and channels | wacrm's model is one installation per customer |
 | Metered AI | Every reply already records tokens and reported USD cost (`UsageRecord`, Reports) — billing debits that record | Billing would have to be built from zero elsewhere |
 | PMS (optional) | Per-agent HTTP tools call any REST endpoint; an availability API is configuration, not code | Custom integrations per platform otherwise |
-| Payments | Midtrans module added in this fork (`/api/billing/*`, migrations 0063–0065) | whatsapp-receptionist ships Stripe (weak for Indonesian QRIS/VA) |
+| Payments | Poketo module added in this fork (`/api/billing/*`, migrations 0063–0066) | whatsapp-receptionist ships Stripe (weak for Indonesian QRIS/VA) |
 
 The MIT license permits commercial use and modification; keep the upstream
 `LICENSE` and copyright notice in the fork.
@@ -102,30 +102,25 @@ Per-reply token counts and the provider-reported USD cost land in
 `UsageRecord`, which is what billing prices from (Reports shows the same
 numbers per client).
 
-## 5. Midtrans billing
+## 5. Poketo billing
 
-Start in the Midtrans sandbox; switch to production only after the checklist
-passes. Transactions are created with Snap (server-side, Server Key as
-Basic-auth username) and settled through the signed HTTP notification.
+Start in the Poketo sandbox; switch to live only after the checklist passes.
+(Billing previously ran on Midtrans Snap and was moved back to Poketo;
+the ledger, tiers, and invoice table are provider-independent.)
 
-1. In the Midtrans sandbox dashboard: copy the Server Key
-   (`SB-Mid-server-…`, Settings → Access Keys) and the Signature Secret Key
-   (eye icon next to it; since 28 Oct 2026 the two are separate keys, while
-   untouched default keys share one value — our handler accepts a signature
-   made with either). Register the Payment Notification URL
-   `https://<your-domain>/api/billing/webhooks/midtrans` under
-   Settings → Configuration. The URL must be reachable from the public
-   internet over HTTPS.
-2. In Coolify set `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_SECRET_KEY`
-   (leave empty while the default key pair is untouched),
-   `MIDTRANS_API_BASE_URL=https://app.sandbox.midtrans.com`, and
+1. In Poketo: create a project, generate a sandbox key (`sk_test_…`), and
+   copy the webhook signing secret (`whsec_…`). Register the webhook URL
+   `https://<your-domain>/api/billing/webhooks/poketo` (it must be reachable
+   from the public internet over HTTPS).
+2. In Coolify set `POKETO_SECRET_KEY`, `POKETO_WEBHOOK_SECRET`, and
    `BILLING_ENABLED=true`, plus the commercial dials:
    `BILLING_USD_IDR_RATE` (USD→IDR conversion), `BILLING_MARKUP_PERCENT`
    (margin over the provider-reported cost), `BILLING_SUBSCRIPTION_PRICE_IDR`
    (complete tier), `BILLING_ESSENTIAL_PRICE_IDR`,
    `BILLING_ESSENTIAL_CREDIT_IDR`, `BILLING_COMPLETE_CREDIT_IDR`,
    `BILLING_SUBSCRIPTION_DAYS` and `BILLING_PMS_SETUP_PRICE_IDR`.
-3. Create an invoice from the API (agency-owner session cookie):
+3. Create an invoice from the API (agency-owner session cookie) — or from
+   the portal's own Billing tab as a client admin:
 
    ```bash
    curl -X POST https://<your-domain>/api/billing/invoices \
@@ -133,20 +128,17 @@ Basic-auth username) and settled through the signed HTTP notification.
      -d '{"client_id":"<hotel-client-uuid>","kind":"topup","amount_idr":100000}'
    ```
 
-   The response carries Midtrans's `payment_url` (`redirect_url`); send it
-   to the hotel. The order is recorded in `payment_invoices` before the
-   Snap transaction is created, because notifications echo only the
-   `order_id` back to us.
-4. Sandbox-test the money path: pay the `payment_url` with a sandbox method
-   (for example the test card `4811 1111 1111 1114`, or a sandbox VA/QRIS
-   flow), then confirm `GET /api/billing/clients/<client_id>/balance` shows
-   the credit and exactly one `midtrans:<order_id>` ledger entry
-   (redelivered notifications dedupe on the paid invoice status).
-5. Go live by switching to the production Server Key, its Signature Secret
-   Key, and `MIDTRANS_API_BASE_URL=https://app.midtrans.com`, and registering
-   the same notification URL in the production dashboard. Only a
-   `settlement`/`capture` notification with status_code 200 (and an accepted
-   fraud status when present) credits wallets.
+   The response carries Poketo's `payment_url`; send it to the hotel.
+   Poketo adds its service fee on top for the buyer, so you receive the
+   invoice amount in full. The order is recorded in `payment_invoices`
+   before the invoice is created, keyed by the `referenceId` we send.
+4. Sandbox-test the money path: `POST https://poketo.id/api/v1/invoices/<id>/simulate`
+   with `{"result":"paid","paymentMethod":"QRIS"}` (sandbox keys only), then
+   confirm `GET /api/billing/clients/<client_id>/balance` shows the credit
+   and exactly one `poketo:<event id>` ledger entry (redeliveries dedupe).
+5. Go live by swapping in the `sk_live_…` key. Webhooks verify HMAC
+   signatures with a five-minute freshness window; only `invoice.paid`
+   credits wallets.
 
 How the commercial models map to the ledger:
 

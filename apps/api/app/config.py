@@ -86,18 +86,15 @@ class Settings(BaseSettings):
     push_webpush_private_key: str = ""
     push_webpush_subject: str = ""
 
-    # Billing through Midtrans Snap (IDR invoices, QRIS/VA/e-wallet/card).
-    # Disabled until the deployment turns it on and sets the Server Key:
-    # sandbox keys start with "SB-Mid-server-...", production keys do not.
-    # Notifications are verified with the Signature Secret Key (Settings ->
-    # Access Keys in the Midtrans dashboard; since 28 Oct 2026 it is separate
-    # from the Server Key, and for untouched default keys the two share a
-    # value). Leave the signature secret empty to verify with the Server Key.
-    # When disabled, no usage is debited and the invoice endpoint answers 503.
+    # Billing through Poketo (IDR invoices, QRIS/VA/card). Disabled until the
+    # deployment turns it on and sets both secrets: the sandbox key is
+    # "sk_test_...", the live key "sk_live_...", and the webhook signing
+    # secret starts with "whsec_". When disabled, no usage is debited and the
+    # invoice endpoint answers 503.
     billing_enabled: bool = False
-    midtrans_api_base_url: str = "https://app.sandbox.midtrans.com"
-    midtrans_server_key: str = ""
-    midtrans_signature_secret_key: str = ""
+    poketo_api_base_url: str = "https://poketo.id/api/v1"
+    poketo_secret_key: str = ""
+    poketo_webhook_secret: str = ""
     # Conversion applied to each reply's reported USD cost before it is
     # debited from the client's rupiah wallet.
     billing_usd_idr_rate: float = 16000.0

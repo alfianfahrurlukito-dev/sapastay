@@ -85,7 +85,7 @@ class Client(Base):
     portal_domain: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     portal_domain_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     portal_domain_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
-    # Billing (Midtrans): the wallet holds top-up money that never expires;
+    # Billing (Poketo): the wallet holds top-up money that never expires;
     # the AI credit bucket holds the current subscription period's included
     # AI credit and expires with the paid period. LedgerEntry is the journal
     # behind both. Null subscription expiry means no paid period bought yet.
@@ -673,7 +673,7 @@ class LedgerEntry(Base):
     balance), and a PMS setup fee credits nothing; the note records the
     split. AI usage debits are negative and spend the AI credit bucket
     before the wallet. ``reference`` is unique and is the idempotency key of
-    the movement: "midtrans:<order id>" for a settled payment notification,
+    the movement: "poketo:<event id>" for a paid invoice webhook,
     "usage:<usage record id>" for an AI debit."""
 
     __tablename__ = "ledger_entries"
@@ -693,13 +693,13 @@ class LedgerEntry(Base):
 
 
 class PaymentInvoice(Base):
-    """One Snap order created for a client (migration 0065).
+    """One Poketo invoice created for a client (migration 0065).
 
-    Midtrans notifications carry only our ``order_id`` back, so this row is
-    the durable link from that order to the client, kind, tier, and amount
-    it must credit when it settles. ``status`` moves pending -> paid (or to
-    a terminal unpaid status) exactly once; the ledger entry written at
-    settlement is the balancing movement."""
+    The row records the ``referenceId`` we send Poketo (kept in
+    ``order_id``), so a paid webhook can be matched back to the client,
+    kind, tier, and amount it must credit even if the webhook metadata is
+    absent. ``status`` moves pending -> paid exactly once; the ledger
+    entry written at settlement is the balancing movement."""
 
     __tablename__ = "payment_invoices"
     __table_args__ = (UniqueConstraint("order_id", name="uq_payment_invoices_order_id"),)
@@ -712,7 +712,7 @@ class PaymentInvoice(Base):
     tier: Mapped[str] = mapped_column(String(20), default="", server_default="")
     amount_idr: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
-    midtrans_transaction_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    provider_transaction_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

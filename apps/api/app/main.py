@@ -42,7 +42,7 @@ settings = get_settings()
 logger = logging.getLogger(__name__)
 
 # Meter every AI reply into the client's billing wallet (a no-op unless the
-# deployment enabled Midtrans billing in its settings).
+# deployment enabled Poketo billing in its settings).
 from .services.billing import register_billing_hook
 
 register_billing_hook()

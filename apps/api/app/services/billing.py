@@ -1,13 +1,14 @@
-"""Wallet billing on Midtrans Snap invoices.
+"""Wallet billing on Poketo invoices.
 
 Money movements, all journaled in ``ledger_entries``:
 
-- credit: a settled Midtrans notification for an order this deployment
-  created (the ``payment_invoices`` row carries the client, agency, kind,
-  and tier) either tops up the wallet (``topup``), extends the paid period
-  and grants the plan's AI credit (``subscription``; the rest of the amount
-  is the platform fee), or records the one-time PMS setup fee without
-  crediting any balance (``pms_setup``);
+- credit: a paid Poketo ``invoice.paid`` webhook for an invoice this
+  deployment created (the ``payment_invoices`` row, matched by the
+  ``referenceId`` we sent, carries the client, kind, and tier) either tops
+  up the wallet (``topup``), extends the paid period and grants the plan's
+  AI credit (``subscription``; the rest of the amount is the platform fee),
+  or records the one-time PMS setup fee without crediting any balance
+  (``pms_setup``);
 - debit: the usage hook below runs inside ``record_usage`` after every AI
   reply and debits the rupiah value of the reply's reported cost, spending
   the current period's AI credit first and the wallet second.
@@ -26,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import Agent, Client, LedgerEntry, PaymentInvoice, UsageRecord, new_uuid, now_utc
-from . import midtrans
+from . import poketo
 from .usage import register_usage_hook
 
 logger = logging.getLogger(__name__)
@@ -36,21 +37,21 @@ _INVOICE_KINDS = {"topup", "subscription", "pms_setup"}
 
 def billing_configured() -> bool:
     settings = get_settings()
-    return bool(settings.billing_enabled and settings.midtrans_server_key)
+    return bool(settings.billing_enabled and settings.poketo_secret_key)
 
 
 def resolve_billing_tier(value: str | None, fallback: str | None = None) -> str:
     """The billing tier named by ``value``, else ``fallback``, else complete."""
-    if value in midtrans.BILLING_TIERS:
+    if value in poketo.BILLING_TIERS:
         return value
-    if fallback in midtrans.BILLING_TIERS:
+    if fallback in poketo.BILLING_TIERS:
         return fallback
-    return midtrans.TIER_COMPLETE
+    return poketo.TIER_COMPLETE
 
 
 def subscription_price_idr(settings, tier: str) -> int:
     """Default invoice amount for one subscription period of ``tier``."""
-    if tier == midtrans.TIER_ESSENTIAL:
+    if tier == poketo.TIER_ESSENTIAL:
         return settings.billing_essential_price_idr
     return settings.billing_subscription_price_idr
 
@@ -96,7 +97,7 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
     if not billing_configured():
         return
     settings = get_settings()
-    amount = midtrans.idr_cost_for_usage(
+    amount = poketo.idr_cost_for_usage(
         record.cost_usd, settings.billing_usd_idr_rate, settings.billing_markup_percent
     )
     if amount is None:
@@ -115,7 +116,7 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
     # discarded here), then the wallet. The journal entry keeps the split in
     # its note so the two balances stay reconcilable against it.
     available_credit, credit_expires_at = effective_ai_credit(client)
-    from_credit, from_wallet = midtrans.split_usage_debit(amount, available_credit)
+    from_credit, from_wallet = poketo.split_usage_debit(amount, available_credit)
     client.ai_credit_balance_idr = available_credit - from_credit
     client.ai_credit_expires_at = credit_expires_at
     client.wallet_balance_idr -= from_wallet
@@ -140,68 +141,75 @@ def register_billing_hook() -> None:
     register_usage_hook(debit_usage)
 
 
-def apply_midtrans_notification(db: Session, notification: dict) -> bool:
-    """Apply one Midtrans notification. Returns True exactly once per order:
-    when a settled notification credits the invoice's client. The caller
-    owns the commit; Midtrans retries are absorbed here (an already-paid
-    invoice, or an existing ledger reference, credits nothing again)."""
-    order_id = str(notification.get("order_id") or "")
-    if not order_id:
-        logger.warning("Midtrans notification without an order_id")
-        return False
-    invoice = db.execute(
-        select(PaymentInvoice).where(PaymentInvoice.order_id == order_id)
-    ).scalar_one_or_none()
-    if invoice is None:
-        logger.warning("Midtrans notification for an unknown order: %s", order_id)
-        return False
-    amount = midtrans.parse_gross_amount(notification.get("gross_amount"))
-    if amount is None or amount != invoice.amount_idr:
-        logger.warning(
-            "Midtrans notification amount %r does not match invoice %s (%s)",
-            notification.get("gross_amount"), order_id, invoice.amount_idr,
-        )
-        return False
-
-    status = str(notification.get("transaction_status") or "").lower()
-    if not midtrans.is_settled_notification(notification):
-        if status in midtrans.TERMINAL_UNPAID_STATUSES and invoice.status == "pending":
-            invoice.status = status
-            invoice.midtrans_transaction_id = str(notification.get("transaction_id") or "")[:64]
-        return False
-    if invoice.status == "paid":
-        return False
-    reference = f"midtrans:{order_id}"
+def apply_poketo_event(db: Session, *, event_id: str, data: dict) -> bool:
+    """Credit a paid Poketo invoice. Returns False when the event was already
+    applied (Poketo retries deliveries) or carries no client to credit; the
+    caller owns the commit. The client, kind, tier, and amount are read from
+    the invoice row recorded at creation (matched by ``referenceId``), with
+    the webhook metadata as a fallback for invoices created before the row
+    existed."""
+    reference = f"poketo:{event_id}"
     already = db.execute(
         select(LedgerEntry.id).where(LedgerEntry.reference == reference)
     ).first()
     if already is not None:
         return False
 
-    client = db.execute(
-        select(Client).where(
-            Client.id == invoice.client_id, Client.agency_id == invoice.agency_id
-        )
-    ).scalar_one_or_none()
-    if client is None:
-        logger.warning("Midtrans order %s references an unknown client", order_id)
+    amount = data.get("amount")
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+        logger.warning("Poketo invoice without a positive amount: %s", data.get("id"))
         return False
 
-    kind = invoice.kind if invoice.kind in _INVOICE_KINDS else "topup"
+    invoice = None
+    reference_id = str(data.get("referenceId") or "")
+    if reference_id:
+        invoice = db.execute(
+            select(PaymentInvoice).where(PaymentInvoice.order_id == reference_id)
+        ).scalar_one_or_none()
+    if invoice is not None:
+        if amount != invoice.amount_idr:
+            logger.warning(
+                "Poketo amount %s does not match invoice %s (%s)",
+                amount, reference_id, invoice.amount_idr,
+            )
+            return False
+        if invoice.status == "paid":
+            return False
+        client_id, agency_id = invoice.client_id, invoice.agency_id
+        kind, tier_value = invoice.kind, invoice.tier
+    else:
+        metadata = data.get("metadata") or {}
+        try:
+            client_id = uuid.UUID(str(metadata.get("client_id", "")))
+            agency_id = uuid.UUID(str(metadata.get("agency_id", "")))
+        except ValueError:
+            logger.warning("Poketo invoice without a usable client reference: %s", data.get("id"))
+            return False
+        kind, tier_value = metadata.get("kind") or "topup", metadata.get("tier")
+
+    client = db.execute(
+        select(Client).where(Client.id == client_id, Client.agency_id == agency_id)
+    ).scalar_one_or_none()
+    if client is None:
+        logger.warning("Poketo invoice for an unknown client: %s", data.get("id"))
+        return False
+
+    if kind not in _INVOICE_KINDS:
+        kind = "topup"
     settings = get_settings()
     now = now_utc()
-    note = f"Midtrans order {order_id} ({notification.get('transaction_id', '')})".strip()
+    note = f"Poketo invoice {data.get('id', '')}".strip()
     if kind == "subscription":
-        tier = resolve_billing_tier(invoice.tier, client.billing_tier)
+        tier = resolve_billing_tier(tier_value, client.billing_tier)
         client.billing_tier = tier
-        client.subscription_expires_at = midtrans.subscription_expiry_after(
+        client.subscription_expires_at = poketo.subscription_expiry_after(
             client.subscription_expires_at, settings.billing_subscription_days, now
         )
         # Grant this period's AI credit on top of any still-live remainder;
         # an expired leftover is discarded rather than resurrected. The
         # credit expires with the (possibly stacked) paid period.
         live_credit, _ = effective_ai_credit(client, now)
-        granted = midtrans.tier_credit_idr(
+        granted = poketo.tier_credit_idr(
             tier,
             amount,
             essential_credit_idr=settings.billing_essential_credit_idr,
@@ -216,9 +224,10 @@ def apply_midtrans_notification(db: Session, notification: dict) -> bool:
     else:
         client.wallet_balance_idr += amount
 
-    invoice.status = "paid"
-    invoice.midtrans_transaction_id = str(notification.get("transaction_id") or "")[:64]
-    invoice.paid_at = now
+    if invoice is not None:
+        invoice.status = "paid"
+        invoice.provider_transaction_id = str(data.get("id") or "")[:64]
+        invoice.paid_at = now
     db.add(
         LedgerEntry(
             id=new_uuid(),
@@ -245,13 +254,13 @@ def create_invoice(
     customer_phone: str = "",
     tier: str | None = None,
 ) -> dict:
-    """Create a Midtrans Snap transaction for this client and record the
-    order locally first (the notification only echoes the order_id back).
+    """Create a Poketo invoice for this client and record it locally first
+    (keyed by the ``referenceId`` sent to Poketo).
 
-    The buyer pays on the returned ``redirect_url``; nothing is credited
-    until the signed settlement notification arrives. Raises RuntimeError
-    with a safe message when Midtrans refuses, which the router maps to 502
-    (the recorded order is rolled back with it)."""
+    The buyer pays on the returned ``paymentUrl``; nothing is credited until
+    the signed ``invoice.paid`` webhook arrives. Raises RuntimeError with a
+    safe message when Poketo refuses, which the router maps to 502 (the
+    recorded invoice is rolled back with it)."""
     settings = get_settings()
     if not billing_configured():
         raise RuntimeError("Billing is not configured on this deployment")
@@ -261,13 +270,20 @@ def create_invoice(
         "subscription": f"{resolved_tier} subscription",
         "pms_setup": "PMS setup",
     }
-    order_id = f"ol-{kind[:4]}-{client.id.hex[:8]}-{uuid.uuid4().hex[:12]}"
+    reference_id = f"ol-{kind[:4]}-{client.id.hex[:8]}-{uuid.uuid4().hex[:12]}"
+    metadata = {
+        "client_id": str(client.id),
+        "agency_id": str(client.agency_id),
+        "kind": kind,
+    }
+    if resolved_tier is not None:
+        metadata["tier"] = resolved_tier
     db.add(
         PaymentInvoice(
             id=new_uuid(),
             agency_id=client.agency_id,
             client_id=client.id,
-            order_id=order_id,
+            order_id=reference_id,
             kind=kind,
             tier=resolved_tier or "",
             amount_idr=amount_idr,
@@ -275,32 +291,33 @@ def create_invoice(
         )
     )
     db.flush()
-    payload = midtrans.transaction_payload(
-        order_id=order_id,
+    payload = poketo.invoice_payload(
         amount_idr=amount_idr,
         title=f"{titles.get(kind, kind)} for {client.name}",
+        reference_id=reference_id,
         customer_name=customer_name,
         customer_email=customer_email,
         customer_phone=customer_phone,
+        metadata=metadata,
     )
     try:
         response = httpx.post(
-            f"{settings.midtrans_api_base_url.rstrip('/')}/snap/v1/transactions",
+            f"{settings.poketo_api_base_url.rstrip('/')}/invoices",
             json=payload,
-            auth=(settings.midtrans_server_key, ""),
             headers={
-                "Accept": "application/json",
+                "Authorization": f"Bearer {settings.poketo_secret_key}",
                 "Content-Type": "application/json",
+                "Idempotency-Key": reference_id,
             },
             timeout=30,
         )
     except httpx.HTTPError as exc:
         db.rollback()
-        raise RuntimeError("Could not reach Midtrans to create the transaction") from exc
-    if response.status_code not in (200, 201):
+        raise RuntimeError("Could not reach Poketo to create the invoice") from exc
+    if response.status_code >= 400:
         db.rollback()
-        logger.warning("Midtrans transaction creation failed (%s): %s", response.status_code, response.text[:300])
-        raise RuntimeError("Midtrans refused to create the transaction")
+        logger.warning("Poketo invoice creation failed (%s): %s", response.status_code, response.text[:300])
+        raise RuntimeError("Poketo refused to create the invoice")
     data = response.json()
     db.commit()
-    return {**data, "order_id": order_id}
+    return {**data, "order_id": reference_id}

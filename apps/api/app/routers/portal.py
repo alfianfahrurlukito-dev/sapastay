@@ -22,7 +22,7 @@ from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CONTACTS_MANAGE,
 from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
-from ..services import midtrans
+from ..services import poketo
 from ..services.billing import billing_configured, create_invoice, effective_ai_credit, resolve_billing_tier, subscription_price_idr
 from ..schemas import ConversationFacets, ConversationReportPage
 from ..schemas import (
@@ -415,7 +415,7 @@ def portal_billing(
                 "price_idr": settings.billing_pms_setup_price_idr,
                 "paid": client.pms_setup_paid_at is not None,
             },
-            "topup_min_idr": midtrans.MIN_INVOICE_IDR,
+            "topup_min_idr": poketo.MIN_INVOICE_IDR,
         },
         "recent_entries": [
             {
@@ -437,7 +437,7 @@ def portal_create_billing_invoice(
     client: Client = Depends(_portal_client),
     db: Session = Depends(get_db),
 ):
-    """Start a self-service payment; the signed Midtrans notification is
+    """Start a self-service payment; the signed Poketo webhook is
     what credits the balance, never this response."""
     if not billing_configured():
         raise HTTPException(status_code=503, detail="Billing is not configured on this deployment")
@@ -448,10 +448,10 @@ def portal_create_billing_invoice(
         amount = subscription_price_idr(settings, tier)
     if amount is None and payload.kind == "pms_setup":
         amount = settings.billing_pms_setup_price_idr
-    if amount is None or amount < midtrans.MIN_INVOICE_IDR:
+    if amount is None or amount < poketo.MIN_INVOICE_IDR:
         raise HTTPException(
             status_code=422,
-            detail=f"amount_idr must be at least Rp{midtrans.MIN_INVOICE_IDR:,}",
+            detail=f"amount_idr must be at least Rp{poketo.MIN_INVOICE_IDR:,}",
         )
     try:
         invoice = create_invoice(
@@ -464,7 +464,7 @@ def portal_create_billing_invoice(
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {
-        "payment_url": invoice.get("redirect_url"),
+        "payment_url": invoice.get("redirect_url") or invoice.get("paymentUrl") or invoice.get("payment_url"),
         "order_id": invoice.get("order_id"),
         "amount_idr": amount,
         "kind": payload.kind,
