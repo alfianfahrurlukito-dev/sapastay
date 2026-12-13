@@ -83,6 +83,8 @@ services:
       WHATSAPP_STORE_URL: ${WHATSAPP_STORE_URL:-file:/data/whatsmeow.db}
     expose:
       - "3101"
+    # /data is created bridge-owned in the whatsapp image, so a fresh volume
+    # inherits write access for the bridge user (uid 10001).
     volumes:
       - whatsapp_data:/data
     depends_on:

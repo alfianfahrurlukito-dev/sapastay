@@ -12,7 +12,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 bridge \
-    && useradd --uid 10001 --gid bridge --create-home bridge
+    && useradd --uid 10001 --gid bridge --create-home bridge \
+    && mkdir -p /data \
+    && chown bridge:bridge /data
 
 ENV WHATSAPP_BRIDGE_HOST=0.0.0.0 \
     WHATSAPP_BRIDGE_PORT=3101
