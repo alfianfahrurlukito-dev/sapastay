@@ -31,7 +31,7 @@ export default function HotelSignupPage() {
           password: data.password,
         }),
       });
-      window.location.href = res.billing_path;
+      window.location.assign(res.billing_path);
     } catch (err) {
       setError(messageFrom(err));
       setBusy(false);

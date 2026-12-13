@@ -48,7 +48,7 @@ export function BillingView({ slug }: { slug: string }) {
   const load = useCallback(() => api<BillingSummary>(`/portal/${slug}/billing`), [slug]);
   useEffect(() => {
     setLoading(true); setError("");
-    load().catch((err) => setError(messageFrom(err))).finally(() => setLoading(false));
+    load().then(setData).catch((err) => setError(messageFrom(err))).finally(() => setLoading(false));
   }, [load]);
 
   const dateLabel = (iso: string | null) =>
@@ -67,7 +67,7 @@ export function BillingView({ slug }: { slug: string }) {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      window.location.href = res.payment_url;
+      window.location.assign(res.payment_url);
     } catch (err) {
       setError(messageFrom(err));
       setBusy("");
