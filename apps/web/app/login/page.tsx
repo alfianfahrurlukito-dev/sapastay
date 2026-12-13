@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bot, Building2, LoaderCircle, MessageSquareText, ShieldCheck } from "lucide-react";
 import { api, messageFrom } from "@/lib/api";
@@ -90,6 +91,7 @@ export default function LoginPage() {
               {error && <Alert>{error}</Alert>}
               <button className="button primary full" disabled={busy}>{busy && <LoaderCircle className="spin" size={17} />}{mode === "register" ? t("auth.submitRegister") : t("auth.submitLogin")}</button>
             </form>}
+            {mode === "login" && <p className="access-security">{t("auth.hotelSignupPrompt")} <Link href="/signup">{t("auth.hotelSignupLink")}</Link></p>}
             <p className="access-security"><ShieldCheck size={14} /> {t("auth.securityNote")}</p>
           </div>
         </section>

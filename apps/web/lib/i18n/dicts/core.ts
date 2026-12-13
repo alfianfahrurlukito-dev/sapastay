@@ -157,6 +157,19 @@ const en = {
     submitRegister: "Create my agency",
     submitLogin: "Sign in",
     securityNote: "The session uses a secure cookie. Your AI keys never reach the browser.",
+    hotelSignupPrompt: "New hotel?",
+    hotelSignupLink: "Create your workspace",
+  },
+  hotelSignup: {
+    eyebrow: "For hotels and villas",
+    title: "Your AI receptionist, ready to welcome guests.",
+    description: "Create your hotel workspace, then continue to billing to activate. Your team answers guests from your own portal inbox while the AI handles the rest.",
+    cardLabel: "Hotel sign up",
+    cardTitle: "Create your workspace",
+    cardSubtitle: "Your portal is created instantly. You will be redirected to billing to choose a plan.",
+    businessName: "Hotel or villa name",
+    businessNamePlaceholder: "e.g. Villa Arunika Ubud",
+    submit: "Create workspace and continue to billing",
   },
 };
 
@@ -317,6 +330,19 @@ const es: typeof en = {
     submitRegister: "Crear mi agencia",
     submitLogin: "Iniciar sesión",
     securityNote: "La sesión usa una cookie segura. Tus claves de IA nunca llegan al navegador.",
+    hotelSignupPrompt: "¿Hotel nuevo?",
+    hotelSignupLink: "Crea tu espacio de trabajo",
+  },
+  hotelSignup: {
+    eyebrow: "Para hoteles y villas",
+    title: "Tu recepcionista de IA, listo para recibir huéspedes.",
+    description: "Crea tu espacio de hotel y continúa a la facturación para activarlo. Tu equipo responde desde tu propio portal mientras la IA se encarga del resto.",
+    cardLabel: "Registro de hotel",
+    cardTitle: "Crea tu espacio de trabajo",
+    cardSubtitle: "Tu portal se crea al instante. Serás redirigido a la facturación para elegir un plan.",
+    businessName: "Nombre del hotel o villa",
+    businessNamePlaceholder: "Ej. Villa Arunika Ubud",
+    submit: "Crear espacio e ir a facturación",
   },
 };
 

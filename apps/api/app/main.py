@@ -25,6 +25,7 @@ from .routers import (
     portal,
     providers,
     reports,
+    signup,
     whatsapp,
     whatsapp_cloud,
     template_webhooks,
@@ -123,6 +124,7 @@ def health():
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(billing.router, prefix="/api")
+app.include_router(signup.router, prefix="/api")
 app.include_router(agency.router, prefix="/api")
 app.include_router(clients.router, prefix="/api")
 app.include_router(industries.router, prefix="/api")
