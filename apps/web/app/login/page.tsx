@@ -58,6 +58,7 @@ export default function LoginPage() {
           <span className="access-eyebrow">{t("auth.introEyebrow")}</span>
           <h1>{t("auth.introTitle")}</h1>
           <p>{t("auth.introDescription")}</p>
+          <img className="access-hero-image" src="/brand/villa-beach.jpg" alt="" />
           <div className="access-preview" aria-hidden="true">
             <header><div><span className="preview-logo openlivery-icon"><img src="/brand/openlivery-logo-original.png" alt="" /></span><strong>{t("auth.previewTitle")}</strong></div><small>{t("auth.previewToday")}</small></header>
             <div className="preview-metrics"><article><span>{t("auth.previewClientsActive")}</span><strong>12</strong></article><article><span>{t("auth.previewAgents")}</span><strong>28</strong></article><article><span>{t("auth.previewConversations")}</span><strong>846</strong></article></div>

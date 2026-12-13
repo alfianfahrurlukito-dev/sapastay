@@ -1531,6 +1531,8 @@ textarea { line-height: 1.55; }
    running under the login card. */
 .portal-access .access-intro > h1 { font-size: clamp(30px, min(4.5vw, calc(1400px / var(--title-chars, 16))), 58px); letter-spacing: -.04em; overflow-wrap: anywhere; text-wrap: balance; }
 .access-intro > p { max-width: 620px; margin-bottom: 30px; color: var(--muted); font-size: 16px; line-height: 1.65; }
+/* Villa-by-the-sea photo on the auth pages (Unsplash, photo-1540541338287). */
+.access-hero-image { display: block; width: 100%; max-width: 620px; aspect-ratio: 16/10; object-fit: cover; border-radius: 14px; margin: 0 0 30px; box-shadow: 0 16px 45px rgba(var(--shadow-rgb), calc(.10 * var(--shadow-k))); }
 .access-preview { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 16px 45px rgba(var(--shadow-rgb), calc(.08 * var(--shadow-k))); }
 .access-preview > header { min-height: 54px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .access-preview > header > div { display: flex; align-items: center; gap: 9px; }
