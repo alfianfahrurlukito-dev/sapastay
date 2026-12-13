@@ -73,9 +73,19 @@ endpoint is a poor fit for them. If you prefer Postgres for the store, set
    Coolify's own proxy terminates TLS in front of the bundled Caddy gateway,
    which routes `/api/*` to the API and everything else to the web app.
    Leave `api`, `web`, and `whatsapp` without domains.
+   Optional per-hotel subdomains: set `PORTAL_WILDCARD_BASE_DOMAIN` to your
+   base domain, publish one DNS-only wildcard A record (`*.<base>` → this
+   server; that one label per record also covers the `app.` host's `www.`
+   companion record Coolify checks), and attach `https://*.<base>` to the
+   `proxy` service with a wildcard certificate from your DNS provider via
+   DNS-01 (a Cloudflare API token with Zone > DNS > Edit for the zone is
+   the usual route). `<portal-slug>.<base>` then resolves to that client's
+   portal, and sign-ups are redirected to billing on their subdomain;
+   reserved labels (`app`, `www`, `api`, `mail`, `portal`, `signup`,
+   `login`) never resolve as portals.
 4. Deploy. First boot creates the schema on Neon through Alembic. Named
-   volumes `backend_storage` and `whatsapp_data` persist on the VPS — back
-   them up like any other state (losing `whatsapp_data` only means clients
+   volumes `backend_storage` and `whatsapp_sessions` persist on the VPS — back
+   them up like any other state (losing `whatsapp_sessions` only means clients
    re-scan a QR code, but plan for it).
 5. Open the domain and complete first-run setup: it creates your agency and
    owner account, then public registration closes permanently.
