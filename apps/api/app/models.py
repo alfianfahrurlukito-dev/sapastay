@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, LargeBinary, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, LargeBinary, Numeric, String, Text, UniqueConstraint
 from sqlalchemy import text
 from sqlalchemy.orm import object_session, Mapped, mapped_column, relationship
 
@@ -85,6 +85,11 @@ class Client(Base):
     portal_domain: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     portal_domain_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     portal_domain_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    # Billing (Poketo): whole-rupiah wallet credited by invoice payments and
+    # debited per AI reply; the journal behind it is LedgerEntry. Null expiry
+    # means no paid period has been bought yet.
+    wallet_balance_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    subscription_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
@@ -650,6 +655,30 @@ class UsageRecord(Base):
     purpose: Mapped[str] = mapped_column(String(20), default="reply", server_default="reply")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
+
+
+class LedgerEntry(Base):
+    """One movement of a client's billing wallet (migration 0063).
+
+    ``amount_idr`` is signed: positive for money in (topup, subscription),
+    negative for AI usage debited after each reply. ``reference`` is unique
+    and is the idempotency key of the movement: "poketo:<event id>" for a
+    paid invoice webhook, "usage:<usage record id>" for an AI debit."""
+
+    __tablename__ = "ledger_entries"
+    __table_args__ = (UniqueConstraint("reference", name="uq_ledger_entries_reference"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | ai_debit | manual | refund
+    amount_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    tokens: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    reference: Mapped[str] = mapped_column(String(180))
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+    client: Mapped["Client"] = relationship(lazy="noload")
 
 
 class WidgetChannel(Base):

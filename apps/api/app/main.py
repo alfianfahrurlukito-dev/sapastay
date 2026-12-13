@@ -13,6 +13,7 @@ from .routers import (
     agent_tools,
     agents,
     auth,
+    billing,
     catalog,
     clients,
     conversations,
@@ -38,6 +39,12 @@ from .routers import (
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
+
+# Meter every AI reply into the client's billing wallet (a no-op unless the
+# deployment enabled Poketo billing in its settings).
+from .services.billing import register_billing_hook
+
+register_billing_hook()
 
 AUTO_RESOLVE_SWEEP_SECONDS = 15 * 60
 
@@ -115,6 +122,7 @@ def health():
 
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(billing.router, prefix="/api")
 app.include_router(agency.router, prefix="/api")
 app.include_router(clients.router, prefix="/api")
 app.include_router(industries.router, prefix="/api")

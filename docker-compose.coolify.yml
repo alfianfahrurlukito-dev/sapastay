@@ -1,0 +1,119 @@
+# Coolify deployment on a VPS, with the database on Neon (external Postgres).
+#
+# Coolify: create a "Docker Compose" application from your fork, set the
+# Compose file path to this file, fill the environment variables below in the
+# Coolify UI (see .env.coolify.example), and attach your domain to the
+# `proxy` service only (port 80). Coolify terminates HTTPS in front of the
+# bundled Caddy gateway; api, web, and whatsapp stay on the internal network.
+#
+# Differences from docker-compose.yml:
+# - No `db` service: DATABASE_URL points at Neon (use the pooled endpoint).
+# - The WhatsApp bridge session store defaults to a SQLite file on a
+#   persistent volume instead of the shared Postgres (stateful sessions and
+#   pooled connections are a poor mix). Set WHATSAPP_STORE_URL to a Neon
+#   *direct* (non-pooled) postgres:// URL with ?sslmode=require&search_path=
+#   whatsmeow only if you deliberately want the store in Neon too.
+# - Images are built from this fork, so billing changes deploy with the repo.
+
+services:
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    environment:
+      # Neon pooled connection string, scheme rewritten to postgresql+psycopg://
+      DATABASE_URL: ${NEON_DATABASE_URL:?Set NEON_DATABASE_URL to the Neon pooled connection string}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
+      WHATSAPP_BRIDGE_TOKEN: ${WHATSAPP_BRIDGE_TOKEN:?Set WHATSAPP_BRIDGE_TOKEN}
+      WHATSAPP_BRIDGE_URL: http://whatsapp:3101
+      BACKEND_URL: http://api:8000
+      FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL to the public HTTPS origin}
+      COOKIE_SECURE: "true"
+      COOKIE_SAMESITE: lax
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-10080}
+      STORAGE_DIR: /app/backend/storage
+      # Poketo billing (optional until BILLING_ENABLED=true).
+      BILLING_ENABLED: ${BILLING_ENABLED:-false}
+      POKETO_SECRET_KEY: ${POKETO_SECRET_KEY:-}
+      POKETO_WEBHOOK_SECRET: ${POKETO_WEBHOOK_SECRET:-}
+      POKETO_API_BASE_URL: ${POKETO_API_BASE_URL:-https://poketo.id/api/v1}
+      BILLING_USD_IDR_RATE: ${BILLING_USD_IDR_RATE:-16000}
+      BILLING_MARKUP_PERCENT: ${BILLING_MARKUP_PERCENT:-30}
+      BILLING_SUBSCRIPTION_PRICE_IDR: ${BILLING_SUBSCRIPTION_PRICE_IDR:-299000}
+      BILLING_SUBSCRIPTION_DAYS: ${BILLING_SUBSCRIPTION_DAYS:-30}
+    volumes:
+      - backend_storage:/app/backend/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ""
+    environment:
+      BACKEND_INTERNAL_URL: http://api:8000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+
+  whatsapp:
+    build:
+      context: ./apps/whatsapp
+      dockerfile: Dockerfile
+    environment:
+      BACKEND_URL: http://api:8000
+      WHATSAPP_BRIDGE_HOST: 0.0.0.0
+      WHATSAPP_BRIDGE_PORT: 3101
+      WHATSAPP_BRIDGE_TOKEN: ${WHATSAPP_BRIDGE_TOKEN:?Set WHATSAPP_BRIDGE_TOKEN}
+      WHATSAPP_STORE_URL: ${WHATSAPP_STORE_URL:-file:/data/whatsmeow.db}
+    expose:
+      - "3101"
+    volumes:
+      - whatsapp_data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/bridge", "-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2-alpine
+    configs:
+      - source: gateway
+        target: /etc/caddy/Caddyfile
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+configs:
+  gateway:
+    file: ./docker/Caddyfile
+
+volumes:
+  backend_storage:
+  whatsapp_data:

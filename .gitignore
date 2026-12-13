@@ -1,6 +1,7 @@
 .env*
 !.env.example
 !.env.docker.example
+!.env.coolify.example
 *.pem
 *.key
 *.dump

@@ -86,6 +86,24 @@ class Settings(BaseSettings):
     push_webpush_private_key: str = ""
     push_webpush_subject: str = ""
 
+    # Billing through Poketo (IDR invoices, QRIS/VA/card). Disabled until the
+    # deployment turns it on and sets both secrets: the sandbox key is
+    # "sk_test_...", the live key "sk_live_...", and the webhook signing
+    # secret starts with "whsec_". When disabled, no usage is debited and the
+    # invoice endpoint answers 503.
+    billing_enabled: bool = False
+    poketo_api_base_url: str = "https://poketo.id/api/v1"
+    poketo_secret_key: str = ""
+    poketo_webhook_secret: str = ""
+    # Conversion applied to each reply's reported USD cost before it is
+    # debited from the client's rupiah wallet.
+    billing_usd_idr_rate: float = 16000.0
+    billing_markup_percent: float = 30.0
+    # The "subscription" invoice: fixed price, extends the client's access by
+    # this many days and credits the wallet with the amount paid.
+    billing_subscription_price_idr: int = 299000
+    billing_subscription_days: int = 30
+
     # Where the portal's people can get a mobile app for it, if the deployment
     # publishes one: the store pages, shown as the stores' own badges on the
     # portal's sign-in page and under Preferences. Empty shows nothing.
