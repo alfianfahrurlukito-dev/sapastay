@@ -98,6 +98,11 @@ services:
 
   proxy:
     image: caddy:2-alpine
+    # Explicit so Coolify detects the internal port for the domain routing
+    # (without it the domain row shows an internal-port warning and the
+    # gateway answers 503).
+    expose:
+      - "80"
     configs:
       - source: gateway
         target: /etc/caddy/Caddyfile
