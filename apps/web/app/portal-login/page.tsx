@@ -54,7 +54,6 @@ export default function PortalLoginPage() {
           <span className="access-eyebrow">{t("hotelSignup.eyebrow")}</span>
           <h1>{t("hotelSignup.loginTitle")}</h1>
           <p>{t("hotelSignup.loginSubtitle")}</p>
-          <img className="access-hero-image" src="/brand/villa-beach.jpg" alt="" />
         </section>
         <section className="access-form-wrap">
           <div className="access-card">

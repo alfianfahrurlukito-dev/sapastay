@@ -48,7 +48,6 @@ export default function HotelSignupPage() {
           <span className="access-eyebrow">{t("hotelSignup.eyebrow")}</span>
           <h1>{t("hotelSignup.title")}</h1>
           <p>{t("hotelSignup.description")}</p>
-          <img className="access-hero-image" src="/brand/villa-beach.jpg" alt="" />
         </section>
         <section className="access-form-wrap">
           <div className="access-card">
