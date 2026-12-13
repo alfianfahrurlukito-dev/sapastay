@@ -85,11 +85,18 @@ class Client(Base):
     portal_domain: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     portal_domain_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     portal_domain_token: Mapped[str] = mapped_column(String(64), default="", server_default="")
-    # Billing (Poketo): whole-rupiah wallet credited by invoice payments and
-    # debited per AI reply; the journal behind it is LedgerEntry. Null expiry
-    # means no paid period has been bought yet.
+    # Billing (Midtrans): the wallet holds top-up money that never expires;
+    # the AI credit bucket holds the current subscription period's included
+    # AI credit and expires with the paid period. LedgerEntry is the journal
+    # behind both. Null subscription expiry means no paid period bought yet.
     wallet_balance_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    billing_tier: Mapped[str] = mapped_column(String(20), default="complete", server_default="complete")
+    ai_credit_balance_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    ai_credit_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     subscription_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When the one-time PMS setup fee was paid (informational; the fee itself
+    # is journaled in the ledger like any other invoice payment).
+    pms_setup_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
@@ -658,12 +665,16 @@ class UsageRecord(Base):
 
 
 class LedgerEntry(Base):
-    """One movement of a client's billing wallet (migration 0063).
+    """One movement of a client's billing balances (migrations 0063/0064).
 
-    ``amount_idr`` is signed: positive for money in (topup, subscription),
-    negative for AI usage debited after each reply. ``reference`` is unique
-    and is the idempotency key of the movement: "poketo:<event id>" for a
-    paid invoice webhook, "usage:<usage record id>" for an AI debit."""
+    ``amount_idr`` is signed. For invoice payments it is the cash amount the
+    client paid: a topup credits the wallet with it, a subscription credits
+    only the plan's AI credit (the rest is the platform fee, credited to no
+    balance), and a PMS setup fee credits nothing; the note records the
+    split. AI usage debits are negative and spend the AI credit bucket
+    before the wallet. ``reference`` is unique and is the idempotency key of
+    the movement: "midtrans:<order id>" for a settled payment notification,
+    "usage:<usage record id>" for an AI debit."""
 
     __tablename__ = "ledger_entries"
     __table_args__ = (UniqueConstraint("reference", name="uq_ledger_entries_reference"),)
@@ -671,12 +682,39 @@ class LedgerEntry(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
     client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | ai_debit | manual | refund
+    kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | pms_setup | ai_debit | manual | refund
     amount_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     tokens: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     reference: Mapped[str] = mapped_column(String(180))
     note: Mapped[str] = mapped_column(String(300), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+    client: Mapped["Client"] = relationship(lazy="noload")
+
+
+class PaymentInvoice(Base):
+    """One Snap order created for a client (migration 0065).
+
+    Midtrans notifications carry only our ``order_id`` back, so this row is
+    the durable link from that order to the client, kind, tier, and amount
+    it must credit when it settles. ``status`` moves pending -> paid (or to
+    a terminal unpaid status) exactly once; the ledger entry written at
+    settlement is the balancing movement."""
+
+    __tablename__ = "payment_invoices"
+    __table_args__ = (UniqueConstraint("order_id", name="uq_payment_invoices_order_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[str] = mapped_column(String(60))
+    kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | pms_setup
+    tier: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    amount_idr: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
+    midtrans_transaction_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     client: Mapped["Client"] = relationship(lazy="noload")
 

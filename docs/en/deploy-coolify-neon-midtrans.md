@@ -1,9 +1,9 @@
-# Deploying on Coolify + Neon, billing with Poketo
+# Deploying on Coolify + Neon, billing with Midtrans
 
 This guide is the deployment this fork is maintained for: one VPS running
 [Coolify](https://coolify.io), Postgres on [Neon](https://neon.tech), source
 in your own GitHub fork, and client billing (subscription + wallet top-up)
-through [Poketo](https://poketo.id) invoices (QRIS, virtual account, card).
+through [Midtrans](https://midtrans.com) Snap invoices (QRIS, virtual account, e-wallet, card).
 
 ## Why this base repository
 
@@ -14,7 +14,7 @@ through [Poketo](https://poketo.id) invoices (QRIS, virtual account, card).
 | Multi-client selling | One installation = the agency (you); each hotel/villa is a client workspace with its own portal, agents, and channels | wacrm's model is one installation per customer |
 | Metered AI | Every reply already records tokens and reported USD cost (`UsageRecord`, Reports) — billing debits that record | Billing would have to be built from zero elsewhere |
 | PMS (optional) | Per-agent HTTP tools call any REST endpoint; an availability API is configuration, not code | Custom integrations per platform otherwise |
-| Payments | Poketo module added in this fork (`/api/billing/*`, migration 0063) | whatsapp-receptionist ships Stripe (weak for Indonesian QRIS/VA) |
+| Payments | Midtrans module added in this fork (`/api/billing/*`, migrations 0063–0065) | whatsapp-receptionist ships Stripe (weak for Indonesian QRIS/VA) |
 
 The MIT license permits commercial use and modification; keep the upstream
 `LICENSE` and copyright notice in the fork.
@@ -92,18 +92,29 @@ Per-reply token counts and the provider-reported USD cost land in
 `UsageRecord`, which is what billing prices from (Reports shows the same
 numbers per client).
 
-## 5. Poketo billing
+## 5. Midtrans billing
 
-Start in the Poketo sandbox; switch to live only after the checklist passes.
+Start in the Midtrans sandbox; switch to production only after the checklist
+passes. Transactions are created with Snap (server-side, Server Key as
+Basic-auth username) and settled through the signed HTTP notification.
 
-1. In Poketo: create a project, generate a sandbox key (`sk_test_…`), and
-   copy the webhook signing secret (`whsec_…`). Register the webhook URL
-   `https://<your-domain>/api/billing/webhooks/poketo`.
-2. In Coolify set `POKETO_SECRET_KEY`, `POKETO_WEBHOOK_SECRET`, and
+1. In the Midtrans sandbox dashboard: copy the Server Key
+   (`SB-Mid-server-…`, Settings → Access Keys) and the Signature Secret Key
+   (eye icon next to it; since 28 Oct 2026 the two are separate keys, while
+   untouched default keys share one value — our handler accepts a signature
+   made with either). Register the Payment Notification URL
+   `https://<your-domain>/api/billing/webhooks/midtrans` under
+   Settings → Configuration. The URL must be reachable from the public
+   internet over HTTPS.
+2. In Coolify set `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_SECRET_KEY`
+   (leave empty while the default key pair is untouched),
+   `MIDTRANS_API_BASE_URL=https://app.sandbox.midtrans.com`, and
    `BILLING_ENABLED=true`, plus the commercial dials:
    `BILLING_USD_IDR_RATE` (USD→IDR conversion), `BILLING_MARKUP_PERCENT`
    (margin over the provider-reported cost), `BILLING_SUBSCRIPTION_PRICE_IDR`
-   and `BILLING_SUBSCRIPTION_DAYS`.
+   (complete tier), `BILLING_ESSENTIAL_PRICE_IDR`,
+   `BILLING_ESSENTIAL_CREDIT_IDR`, `BILLING_COMPLETE_CREDIT_IDR`,
+   `BILLING_SUBSCRIPTION_DAYS` and `BILLING_PMS_SETUP_PRICE_IDR`.
 3. Create an invoice from the API (agency-owner session cookie):
 
    ```bash
@@ -112,28 +123,41 @@ Start in the Poketo sandbox; switch to live only after the checklist passes.
      -d '{"client_id":"<hotel-client-uuid>","kind":"topup","amount_idr":100000}'
    ```
 
-   The response carries Poketo's `payment_url`; send it to the hotel.
-   Poketo adds its service fee on top for the buyer, so you receive the
-   invoice amount in full.
-4. Sandbox-test the money path: `POST https://poketo.id/api/v1/invoices/<id>/simulate`
-   with `{"result":"paid","paymentMethod":"QRIS"}` (sandbox keys only), then
-   confirm `GET /api/billing/clients/<client_id>/balance` shows the credit
-   and exactly one `poketo:<event id>` ledger entry (redeliveries dedupe).
-5. Go live by swapping in the `sk_live_…` key. Webhooks verify HMAC
-   signatures with a five-minute freshness window; only `invoice.paid`
-   credits wallets.
+   The response carries Midtrans's `payment_url` (`redirect_url`); send it
+   to the hotel. The order is recorded in `payment_invoices` before the
+   Snap transaction is created, because notifications echo only the
+   `order_id` back to us.
+4. Sandbox-test the money path: pay the `payment_url` with a sandbox method
+   (for example the test card `4811 1111 1111 1114`, or a sandbox VA/QRIS
+   flow), then confirm `GET /api/billing/clients/<client_id>/balance` shows
+   the credit and exactly one `midtrans:<order_id>` ledger entry
+   (redelivered notifications dedupe on the paid invoice status).
+5. Go live by switching to the production Server Key, its Signature Secret
+   Key, and `MIDTRANS_API_BASE_URL=https://app.midtrans.com`, and registering
+   the same notification URL in the production dashboard. Only a
+   `settlement`/`capture` notification with status_code 200 (and an accepted
+   fraud status when present) credits wallets.
 
-How the two commercial models map to the ledger:
+How the commercial models map to the ledger:
 
-- **Subscription** (`kind=subscription`, default price above): payment
-  credits the wallet and extends `subscription_expires_at` by the configured
-  days (paid periods stack). Recorded as kind `subscription`.
+- **Subscription** (`kind=subscription`, optional `tier` of `essential` or
+  `complete`, defaulting to the client's tier and its configured price):
+  payment extends `subscription_expires_at` by the configured days (paid
+  periods stack) and grants the tier's AI credit to the client's expiring
+  credit bucket; the rest of the amount is the platform fee and is credited
+  to no balance. Recorded as kind `subscription` with the split in the
+  entry's note; the ledger amount is the cash paid.
 - **Top-up** (`kind=topup`, any amount ≥ Rp10,000): payment credits the
-  wallet only. Recorded as kind `topup`.
+  wallet only (wallet money never expires). Recorded as kind `topup`.
+- **PMS setup** (`kind=pms_setup`, configured one-time price): payment only
+  records `pms_setup_paid_at`; it credits no balance and extends no period.
+  Recorded as kind `pms_setup`.
 - **AI usage**: every reply with a provider-reported cost debits
   `ceil(cost_usd × rate × (1 + markup))` rupiah as kind `ai_debit`, in the
-  same transaction as the usage record. Replies with no reported cost are
-  left undebited (Reports values them at list price) rather than guessed.
+  same transaction as the usage record, spending the current period's AI
+  credit first and the wallet second (the entry's note records the split).
+  Replies with no reported cost are left undebited (Reports values them at
+  list price) rather than guessed.
 
 Pre-reply spending limits (refusing to answer when a wallet is empty) are a
 deliberate follow-up, not part of this increment: metering is exact from day

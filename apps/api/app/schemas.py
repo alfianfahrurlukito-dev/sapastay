@@ -73,12 +73,21 @@ class ClientBase(BaseModel):
     business_custom: str = Field(default="", max_length=120)
     # The business's timezone; its agents tell the time in it.
     timezone: str = Field(default="UTC", max_length=64)
+    # Billing tier for subscription invoices ("essential" or "complete").
+    billing_tier: str = Field(default="complete", max_length=20)
     is_active: bool = True
 
     @field_validator("timezone")
     @classmethod
     def _known_timezone(cls, value: str) -> str:
         return check_timezone(value)
+
+    @field_validator("billing_tier")
+    @classmethod
+    def _known_billing_tier(cls, value: str) -> str:
+        if value not in ("essential", "complete"):
+            raise ValueError("Unknown billing tier")
+        return value
 
 
 class ClientCreate(ClientBase):
@@ -91,12 +100,22 @@ class ClientUpdate(BaseModel):
     business_type: str | None = Field(default=None, max_length=80)
     business_custom: str | None = Field(default=None, max_length=120)
     timezone: str | None = Field(default=None, max_length=64)
+    billing_tier: str | None = Field(default=None, max_length=20)
     is_active: bool | None = None
 
     @field_validator("timezone")
     @classmethod
     def _known_timezone(cls, value: str | None) -> str | None:
         return None if value is None else check_timezone(value)
+
+    @field_validator("billing_tier")
+    @classmethod
+    def _known_billing_tier(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value not in ("essential", "complete"):
+            raise ValueError("Unknown billing tier")
+        return value
 
 
 class ClientPortalUpdate(BaseModel):
@@ -119,6 +138,7 @@ class ClientOut(ORMModel):
     business_type: str
     business_custom: str
     timezone: str
+    billing_tier: str = "complete"
     is_active: bool
     portal_slug: str
     portal_enabled: bool
