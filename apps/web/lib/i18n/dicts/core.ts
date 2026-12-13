@@ -170,6 +170,12 @@ const en = {
     businessName: "Hotel or villa name",
     businessNamePlaceholder: "e.g. Villa Arunika Ubud",
     submit: "Create workspace and continue to billing",
+    loginCardLabel: "Hotel portal login",
+    loginTitle: "Find your hotel portal",
+    loginSubtitle: "Enter the email you signed up with and we will take you to your hotel's portal.",
+    loginSubmit: "Continue to my portal",
+    portalNotFound: "No hotel portal was found for that email. Check the spelling, or create a new workspace.",
+    choosePortal: "Choose your hotel:",
   },
 };
 
@@ -343,6 +349,12 @@ const es: typeof en = {
     businessName: "Nombre del hotel o villa",
     businessNamePlaceholder: "Ej. Villa Arunika Ubud",
     submit: "Crear espacio e ir a facturación",
+    loginCardLabel: "Acceso al portal del hotel",
+    loginTitle: "Encuentra tu portal",
+    loginSubtitle: "Ingresa el correo con el que te registraste y te llevaremos a tu portal.",
+    loginSubmit: "Continuar a mi portal",
+    portalNotFound: "No se encontró ningún portal con ese correo. Revisa la dirección o crea un espacio nuevo.",
+    choosePortal: "Elige tu hotel:",
   },
 };
 

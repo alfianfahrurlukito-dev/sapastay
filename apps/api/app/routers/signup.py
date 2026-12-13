@@ -102,3 +102,25 @@ def hotel_signup(payload: HotelSignupRequest, response: Response, db: Session = 
         "portal_slug": slug,
         "billing_path": billing_path,
     }
+
+
+@router.get("/signup/portal-by-email", dependencies=[Depends(login_rate_limit)])
+def portal_by_email(email: str, db: Session = Depends(get_db)):
+    """Find the enabled hotel portals an email belongs to, for the public
+    portal finder on the landing page. Returns an empty list for unknown
+    addresses (rate-limited like login, since it answers account hints)."""
+    normalized = email.strip().lower()
+    if "@" not in normalized:
+        return {"portals": []}
+    clients = db.execute(
+        select(Client)
+        .join(PortalUser, PortalUser.client_id == Client.id)
+        .where(PortalUser.email == normalized, Client.portal_enabled.is_(True))
+        .order_by(Client.name)
+    ).scalars().all()
+    return {
+        "portals": [
+            {"portal_slug": client.portal_slug, "client_name": client.name}
+            for client in clients
+        ]
+    }

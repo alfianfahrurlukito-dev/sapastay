@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { t, lang } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(pathname !== "/login" && pathname !== "/signup");
+  const [loading, setLoading] = useState(pathname !== "/login" && pathname !== "/signup" && pathname !== "/portal-login");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useLayoutEffect(() => {
@@ -68,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
   const isLogin = pathname === "/login";
   const isSignup = pathname === "/signup";
+  const isPortalLogin = pathname === "/portal-login";
   // The rendered route, not the address: a portal served on a client's own
   // domain is rewritten to /portal/<slug> by the proxy while the address stays
   // "/" or "/inbox", and the portal page keeps it there. Judged by the address
@@ -79,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isExtraPublic = EXTRA_PUBLIC_PATHS.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
-  const isBare = isLogin || isSignup || isPortal || isWidget || isExtraPublic;
+  const isBare = isLogin || isSignup || isPortalLogin || isPortal || isWidget || isExtraPublic;
 
   // Check the session on entry and revalidate it on every navigation, without
   // taking the shell off screen to do it: `loading` starts true and is only ever

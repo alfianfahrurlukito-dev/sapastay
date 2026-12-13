@@ -45,6 +45,26 @@ def test_hotel_signup_rejects_a_short_password(authenticated_client: TestClient)
     assert _signup(authenticated_client, password="short").status_code == 422
 
 
+def test_portal_by_email_finds_the_signup_portal(authenticated_client: TestClient):
+    created = _signup(authenticated_client, email="finder@villabaru.test")
+    assert created.status_code == 200
+    slug = created.json()["portal_slug"]
+
+    found = authenticated_client.get(
+        "/api/signup/portal-by-email", params={"email": "Finder@VillaBaru.test"}
+    )
+    assert found.status_code == 200
+    assert found.json()["portals"] == [
+        {"portal_slug": slug, "client_name": "Villa Baru Bali"}
+    ]
+
+    missing = authenticated_client.get(
+        "/api/signup/portal-by-email", params={"email": "nobody@villabaru.test"}
+    )
+    assert missing.status_code == 200
+    assert missing.json()["portals"] == []
+
+
 def test_wildcard_subdomain_resolves_to_the_enabled_portal(authenticated_client: TestClient, monkeypatch):
     monkeypatch.setattr(get_settings(), "portal_wildcard_base_domain", "sapastay.ai.id")
     created = _signup(authenticated_client, business_name="Villa Wildcard Bali", email="wild@villabaru.test")
