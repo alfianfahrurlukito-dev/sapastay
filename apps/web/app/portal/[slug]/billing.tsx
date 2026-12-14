@@ -67,10 +67,11 @@ export function BillingView({ slug }: { slug: string }) {
   async function pay(payload: { kind: string; tier?: string; amount_idr?: number }, key: string) {
     setBusy(key); setError("");
     try {
-      const res = await api<{ payment_url: string }>(`/portal/${slug}/billing/invoices`, {
+      const res = await api<{ payment_url: string | null }>(`/portal/${slug}/billing/invoices`, {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      if (!res.payment_url) throw new Error(t("portal.billing.noPaymentLink"));
       window.location.assign(res.payment_url);
     } catch (err) {
       setError(messageFrom(err));

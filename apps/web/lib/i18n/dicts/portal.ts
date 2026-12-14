@@ -76,6 +76,7 @@ const en = {
     kindAiDebit: "AI usage",
     kindOther: "Other",
     redirecting: "Redirecting to payment…",
+    noPaymentLink: "Poketo did not return a payment link. Please try again or contact support.",
   },
   templates: {
     intro: "Approved templates are the only way to write to someone first, or after 24 hours without a reply from them. Meta reviews each one.",
@@ -719,6 +720,7 @@ const es: typeof en = {
     kindAiDebit: "Uso de IA",
     kindOther: "Otro",
     redirecting: "Redirigiendo al pago…",
+    noPaymentLink: "Poketo no devolvió un enlace de pago. Inténtalo de nuevo o contacta con soporte.",
   },
   templates: {
     intro: "Las plantillas aprobadas son la única forma de escribirle primero a alguien, o después de 24 horas sin respuesta. Meta revisa cada una.",

@@ -343,5 +343,9 @@ def create_invoice(
         logger.warning("Poketo invoice creation failed (%s): %s", response.status_code, response.text[:300])
         raise RuntimeError("Poketo refused to create the invoice")
     data = response.json()
+    # Poketo wraps the invoice in {"data": {...}}; the payment URL lives on
+    # the invoice itself as ``paymentUrl``. Older shapes returned it at the
+    # top level, so keep both readable.
+    invoice = data.get("data") if isinstance(data, dict) and isinstance(data.get("data"), dict) else data
     db.commit()
-    return {**data, "order_id": reference_id}
+    return {**invoice, "order_id": reference_id}

@@ -397,6 +397,38 @@ def test_portal_billing_admin_can_view_and_agent_cannot(authenticated_client, bi
     assert body["recent_entries"] == []
 
 
+def test_create_invoice_unwraps_the_poketo_envelope(billing_on, monkeypatch):
+    """Poketo answers {"data": {...}} with the payment link as ``paymentUrl``;
+    the invoice we return must expose those fields at the top level."""
+    client_id, _ = _seed_client()
+
+    class FakeResponse:
+        status_code = 201
+        text = ""
+
+        def json(self):
+            return {
+                "data": {
+                    "object": "invoice",
+                    "id": "INV-PKT-TEST",
+                    "referenceId": "ol-topu-test",
+                    "status": "pending",
+                    "amount": 50_000,
+                    "paymentUrl": "https://pay.poketo.test/inv/abc",
+                }
+            }
+
+    monkeypatch.setattr("app.services.billing.httpx.post", lambda *args, **kwargs: FakeResponse())
+
+    with TestingSession() as db:
+        client = db.get(Client, client_id)
+        invoice = billing.create_invoice(db, client=client, kind="topup", amount_idr=50_000)
+
+    assert "data" not in invoice
+    assert invoice["paymentUrl"] == "https://pay.poketo.test/inv/abc"
+    assert invoice["order_id"].startswith("ol-topu-")
+
+
 def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authenticated_client, billing_on, monkeypatch):
     customer = _portal_billing_setup(authenticated_client)
     slug = customer["portal_slug"]
