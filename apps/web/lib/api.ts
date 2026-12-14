@@ -76,6 +76,7 @@ export type HotelProfile = {
   price_range: string;
   cancellation_policy: string;
   facilities: string[];
+  facility_hours: string;
   has_parking: boolean;
   google_maps_url: string | null;
   ota_links: {

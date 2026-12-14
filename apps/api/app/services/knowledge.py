@@ -258,6 +258,7 @@ _PROMPT_TEXT = {
         "property_price_range": "Tarifa por noche",
         "property_cancellation_policy": "Política de cancelación",
         "property_room_categories": "Categorías de habitaciones",
+        "property_facility_hours": "Horario de instalaciones",
         "property_facilities": "Instalaciones",
         "property_parking": "Estacionamiento",
         "property_parking_yes": "Disponible",
@@ -320,6 +321,7 @@ _PROMPT_TEXT = {
         "property_price_range": "Nightly rate",
         "property_cancellation_policy": "Cancellation policy",
         "property_room_categories": "Room categories",
+        "property_facility_hours": "Facility hours",
         "property_facilities": "Facilities",
         "property_parking": "Parking",
         "property_parking_yes": "Available",
@@ -487,6 +489,8 @@ def _property_lines(client, text: dict) -> list[str]:
     facilities = [f for f in (client.facilities or []) if str(f).strip()]
     if facilities:
         lines.append(f"- **{text['property_facilities']}:** {', '.join(str(f).strip() for f in facilities)}")
+    if (client.facility_hours or "").strip():
+        lines.append(f"- **{text['property_facility_hours']}:** {client.facility_hours.strip()}")
     # Parking is only worth stating when the business says it has some; a
     # missing answer is not the same as "no parking".
     if client.has_parking:

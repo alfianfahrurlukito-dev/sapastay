@@ -74,6 +74,7 @@ def test_profile_round_trips_through_the_portal(owner_client):
         "price_range": "Rp750.000 - Rp1.500.000 / night",
         "cancellation_policy": "Free cancellation up to 24 hours before check-in.",
         "facilities": ["Pool", "Free WiFi", "Restaurant"],
+        "facility_hours": "Pool 07:00-21:00, Restaurant 07:00-22:00",
         "has_parking": True,
         "google_maps_url": "https://maps.google.com/?q=villa",
         "ota_links": {"traveloka": "https://traveloka.com/x", "agoda": "https://agoda.com/x"},
@@ -89,6 +90,7 @@ def test_profile_round_trips_through_the_portal(owner_client):
     assert body["price_range"] == "Rp750.000 - Rp1.500.000 / night"
     assert body["cancellation_policy"] == "Free cancellation up to 24 hours before check-in."
     assert body["facilities"] == ["Pool", "Free WiFi", "Restaurant"]
+    assert body["facility_hours"] == "Pool 07:00-21:00, Restaurant 07:00-22:00"
     assert body["has_parking"] is True
     assert body["google_maps_url"] == "https://maps.google.com/?q=villa"
     assert body["ota_links"]["traveloka"] == "https://traveloka.com/x"
@@ -120,6 +122,7 @@ def test_agent_prompt_reads_the_saved_profile(owner_client):
         hotel.price_range = "Rp750.000 - Rp1.500.000 / night"
         hotel.cancellation_policy = "Free cancellation up to 24 hours before check-in."
         hotel.facilities = ["Spa", "Beach access"]
+        hotel.facility_hours = "Spa 09:00-20:00, Pool 07:00-21:00"
         hotel.has_parking = True
         hotel.google_maps_url = "https://maps.google.com/?q=villa"
         hotel.ota_links = {"booking": "https://booking.com/x"}
@@ -136,6 +139,7 @@ def test_agent_prompt_reads_the_saved_profile(owner_client):
     assert "Rp750.000 - Rp1.500.000 / night" in prompt
     assert "Free cancellation up to 24 hours before check-in." in prompt
     assert "Spa" in prompt and "Beach access" in prompt
+    assert "Spa 09:00-20:00, Pool 07:00-21:00" in prompt
     assert "Available" in prompt  # parking
     assert "https://maps.google.com/?q=villa" in prompt
     assert "Booking.com: https://booking.com/x" in prompt

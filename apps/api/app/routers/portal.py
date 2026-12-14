@@ -495,6 +495,7 @@ def portal_profile(
         "price_range": client.price_range,
         "cancellation_policy": client.cancellation_policy,
         "facilities": client.facilities,
+        "facility_hours": client.facility_hours,
         "has_parking": client.has_parking,
         "google_maps_url": client.google_maps_url,
         "ota_links": client.ota_links,

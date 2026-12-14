@@ -169,6 +169,15 @@ export function ProfileView({ slug, canManage }: {
             />
           </div>
           <div className="form-group">
+            <label>{t("portal.settings.profile.facilityHours")}</label>
+            <textarea
+              placeholder="Pool 07:00-21:00, Spa 09:00-20:00, Restaurant 07:00-22:00"
+              value={data.facility_hours}
+              onChange={(e) => setData({ ...data, facility_hours: e.target.value })}
+              disabled={!canManage}
+            />
+          </div>
+          <div className="form-group">
             <label>{t("portal.settings.profile.hasParking")}</label>
             <select
               value={data.has_parking ? "yes" : "no"}

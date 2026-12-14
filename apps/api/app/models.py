@@ -117,6 +117,10 @@ class Client(Base):
     price_range: Mapped[str] = mapped_column(String(200), default="", server_default="")
     cancellation_policy: Mapped[str] = mapped_column(Text, default="", server_default="")
     facilities: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    # When each facility is open, as the hotel writes it ("Pool 07:00-21:00,
+    # Spa 09:00-20:00"). Free text like the rate and cancellation policy, so
+    # the agent quotes hours exactly as the business worded them.
+    facility_hours: Mapped[str] = mapped_column(Text, default="", server_default="")
     has_parking: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     google_maps_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     ota_links: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")

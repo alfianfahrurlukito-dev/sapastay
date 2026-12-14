@@ -112,6 +112,7 @@ class ClientUpdate(BaseModel):
     price_range: str | None = Field(default=None, max_length=200)
     cancellation_policy: str | None = Field(default=None, max_length=4000)
     facilities: list | None = Field(default=None)
+    facility_hours: str | None = Field(default=None, max_length=4000)
     has_parking: bool | None = None
     google_maps_url: str | None = Field(default=None, max_length=512)
     ota_links: dict | None = Field(default=None)
@@ -145,6 +146,7 @@ class ClientPortalUpdate(BaseModel):
     price_range: str | None = Field(default=None, max_length=200)
     cancellation_policy: str | None = Field(default=None, max_length=4000)
     facilities: list[str] | None = Field(default=None)
+    facility_hours: str | None = Field(default=None, max_length=4000)
     has_parking: bool | None = None
     google_maps_url: str | None = Field(default=None, max_length=512)
     ota_links: dict[str, str] | None = Field(default=None)
@@ -162,6 +164,7 @@ class PortalHotelProfile(BaseModel):
     price_range: str | None = Field(default=None, max_length=200)
     cancellation_policy: str | None = Field(default=None, max_length=4000)
     facilities: list[str] | None = Field(default=None)
+    facility_hours: str | None = Field(default=None, max_length=4000)
     has_parking: bool | None = None
     google_maps_url: str | None = Field(default=None, max_length=512)
     ota_links: dict[str, str] | None = Field(default=None)
@@ -193,6 +196,7 @@ class ClientOut(ORMModel):
     price_range: str
     cancellation_policy: str
     facilities: list
+    facility_hours: str
     has_parking: bool
     google_maps_url: str | None
     ota_links: dict
