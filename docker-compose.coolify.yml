@@ -45,6 +45,10 @@ services:
       BILLING_MARKUP_PERCENT: ${BILLING_MARKUP_PERCENT:-30}
       BILLING_SUBSCRIPTION_PRICE_IDR: ${BILLING_SUBSCRIPTION_PRICE_IDR:-299000}
       BILLING_SUBSCRIPTION_DAYS: ${BILLING_SUBSCRIPTION_DAYS:-30}
+      # Free trial granted to self-service hotel sign-ups: days of access and
+      # the AI credit granted once. Zero days turns the trial off.
+      BILLING_TRIAL_DAYS: ${BILLING_TRIAL_DAYS:-14}
+      BILLING_TRIAL_CREDIT_IDR: ${BILLING_TRIAL_CREDIT_IDR:-20000}
     volumes:
       - backend_storage:/app/backend/storage
     # Generous grace: on first boot the API runs every Alembic migration

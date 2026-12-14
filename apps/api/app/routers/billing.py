@@ -19,6 +19,8 @@ from ..services.billing import (
     create_invoice,
     effective_ai_credit,
     resolve_billing_tier,
+    trial_active,
+    trial_days_left,
     subscription_price_idr,
 )
 
@@ -122,6 +124,9 @@ def client_balance(
         "ai_credit_balance_idr": ai_credit_balance_idr,
         "ai_credit_expires_at": ai_credit_expires_at,
         "subscription_expires_at": client.subscription_expires_at,
+        "trial_ends_at": client.trial_ends_at,
+        "trial_active": trial_active(client),
+        "trial_days_left": trial_days_left(client),
         "pms_setup_paid_at": client.pms_setup_paid_at,
         "recent_entries": [
             {

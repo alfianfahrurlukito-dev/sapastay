@@ -94,6 +94,10 @@ class Client(Base):
     ai_credit_balance_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     ai_credit_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     subscription_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # End of the free trial granted at self-service sign-up. Null for
+    # clients created by the agency (no trial) and for hotels whose trial
+    # has not been granted. Informational: paid periods are tracked above.
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When the one-time PMS setup fee was paid (informational; the fee itself
     # is journaled in the ledger like any other invoice payment).
     pms_setup_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -682,7 +686,7 @@ class LedgerEntry(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
     client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | pms_setup | ai_debit | manual | refund
+    kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | pms_setup | trial | ai_debit | manual | refund
     amount_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     tokens: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     reference: Mapped[str] = mapped_column(String(180))

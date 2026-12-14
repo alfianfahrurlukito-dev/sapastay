@@ -4,6 +4,7 @@
 // per client, answered by an agent of that client. The public id in the
 // snippet belongs to the channel, so swapping the agent never breaks a site.
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Bot, Code, Copy, ExternalLink, Globe2, LoaderCircle, MessageCircle, Palette, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui";
@@ -81,7 +82,7 @@ export function WebChatSetup({ client, onBack }: ChannelSetupProps) {
     <div className="wa-layout"><main>
       <section className="wa-panel"><div className="wa-panel-head"><span><Bot size={19} /></span><div><h2>{t("clients.whatsapp.assignedAgent")}</h2><p>{t("clients.whatsapp.assignedAgentCopy")}</p></div></div>
         <div className="wa-agent-row"><label>{t("clients.whatsapp.agentToRespond")}<select value={agentId} onChange={(event) => setAgentId(event.target.value)} disabled={busy}><option value="">{t("clients.whatsapp.selectAgent")}</option>{client.agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}{agent.is_active ? "" : t("clients.whatsapp.inactiveSuffix")}</option>)}</select></label></div>
-        {!client.agents.length && <Alert>{t("clients.whatsapp.needsAgent")}</Alert>}
+        {!client.agents.length && <Alert>{t("clients.whatsapp.needsAgent")} <Link className="text-button" href={`/agents/new?client=${client.id}`}>{t("clients.whatsapp.createAgentFirst")}</Link></Alert>}
       </section>
       <section className="wa-panel"><div className="wa-panel-head"><span><Palette size={19} /></span><div><h2>{t("clients.webchat.appearanceTitle")}</h2><p>{t("clients.webchat.appearanceCopy")}</p></div></div>
         <div className="webchat-form">

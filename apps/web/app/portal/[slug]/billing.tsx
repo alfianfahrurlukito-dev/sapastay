@@ -15,6 +15,9 @@ type BillingSummary = {
   ai_credit_balance_idr: number;
   ai_credit_expires_at: string | null;
   subscription_expires_at: string | null;
+  trial_ends_at: string | null;
+  trial_active: boolean;
+  trial_days_left: number;
   pms_setup_paid_at: string | null;
   plans: {
     essential: PlanInfo;
@@ -32,9 +35,9 @@ function rupiah(value: number): string {
 }
 
 /** The portal's Billing tab (admins only, gated by the billing.manage
- * permission): balances, subscription plans, wallet top-ups, and the PMS
- * setup fee, all paid through Midtrans Snap. Nothing is credited here —
- * only the signed Midtrans notification credits the balances. */
+ * permission): the free trial, balances, subscription plans, wallet
+ * top-ups, and the PMS setup fee, all paid through Poketo. Nothing is
+ * credited here — only the signed Poketo webhook credits the balances. */
 export function BillingView({ slug }: { slug: string }) {
   const t = useT();
   const { lang } = useLanguage();
@@ -57,6 +60,7 @@ export function BillingView({ slug }: { slug: string }) {
     kind === "topup" ? t("portal.billing.kindTopup")
     : kind === "subscription" ? t("portal.billing.kindSubscription")
     : kind === "pms_setup" ? t("portal.billing.kindPmsSetup")
+    : kind === "trial" ? t("portal.billing.kindTrial")
     : kind === "ai_debit" ? t("portal.billing.kindAiDebit")
     : t("portal.billing.kindOther");
 
@@ -105,6 +109,20 @@ export function BillingView({ slug }: { slug: string }) {
         </div>
         <div className="form-fields">
           {error && <Alert>{error}</Alert>}
+          {data.trial_ends_at && (
+            <div className={`trial-banner${data.trial_active ? "" : " ended"}`}>
+              <strong>
+                {data.trial_active
+                  ? t("portal.billing.trialActive", { days: String(data.trial_days_left) })
+                  : t("portal.billing.trialEnded")}
+              </strong>
+              <small>
+                {data.trial_active
+                  ? t("portal.billing.trialCopy", { date: dateLabel(data.trial_ends_at) })
+                  : t("portal.billing.trialEndedCopy")}
+              </small>
+            </div>
+          )}
           {!data.billing_configured && <Alert>{t("portal.billing.notConfigured")}</Alert>}
           <p><strong>{t("portal.billing.currentPlan")}:</strong> {data.billing_tier === "essential" ? t("portal.billing.essential") : t("portal.billing.complete")}
             {data.subscription_expires_at ? ` · ${t("portal.billing.subscriptionUntil", { date: dateLabel(data.subscription_expires_at) })}` : ` · ${t("portal.billing.noSubscription")}`}</p>

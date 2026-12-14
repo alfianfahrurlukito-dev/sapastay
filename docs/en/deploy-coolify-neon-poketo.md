@@ -119,6 +119,10 @@ the ledger, tiers, and invoice table are provider-independent.)
    (complete tier), `BILLING_ESSENTIAL_PRICE_IDR`,
    `BILLING_ESSENTIAL_CREDIT_IDR`, `BILLING_COMPLETE_CREDIT_IDR`,
    `BILLING_SUBSCRIPTION_DAYS` and `BILLING_PMS_SETUP_PRICE_IDR`.
+   `BILLING_TRIAL_DAYS` (default 14) and `BILLING_TRIAL_CREDIT_IDR` (default
+   20000) set the free trial every self-service hotel sign-up receives: the
+   trial AI credit expires when the trial ends, and agency-created clients
+   never get one.
 3. Create an invoice from the API (agency-owner session cookie) — or from
    the portal's own Billing tab as a client admin:
 

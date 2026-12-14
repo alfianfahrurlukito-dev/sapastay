@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Bot, CheckCircle2, CircleAlert, ExternalLink, KeyRound, LoaderCircle, MessagesSquare, Plug, Power, Send, ShieldCheck } from "lucide-react";
 import { Alert, Modal } from "@/components/ui";
@@ -124,7 +125,7 @@ export function TelegramSetup({ client, onBack }: ChannelSetupProps) {
       <section className="wa-panel"><div className="wa-panel-head"><span><Bot size={19} /></span><div><h2>{t("clients.whatsapp.assignedAgent")}</h2><p>{t("clients.whatsapp.assignedAgentCopy")}</p></div></div>
         <div className="wa-agent-row"><label>{t("clients.whatsapp.agentToRespond")}<select value={agentId} onChange={(event) => setAgentId(event.target.value)} disabled={busy}><option value="">{t("clients.whatsapp.selectAgent")}</option>{client.agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}{agent.is_active ? "" : t("clients.whatsapp.inactiveSuffix")}</option>)}</select></label><label>{t("telegram.accountName")}<input value={label} maxLength={80} placeholder={t("telegram.accountNamePlaceholder")} onChange={(event) => setLabel(event.target.value)} disabled={busy} /></label></div>
         <p className="social-meta">{t("telegram.accountNameHint")}</p>
-        {!client.agents.length && <Alert>{t("telegram.needsAgent")}</Alert>}
+        {!client.agents.length && <Alert>{t("telegram.needsAgent")} <Link className="text-button" href={`/agents/new?client=${client.id}`}>{t("clients.whatsapp.createAgentFirst")}</Link></Alert>}
       </section>
       {bot && <section className="wa-panel"><div className="wa-panel-head"><span><Send size={19} /></span><div><h2>{t("telegram.botTitle")}</h2><p>{t("telegram.botCopy")}</p></div></div>
         <div className="social-account"><Send size={24} /><div><strong>{bot.display_name || bot.username || bot.external_account_id}</strong>{bot.username && <small>@{bot.username}</small>}{connected && <small>{t("telegram.connectedCopy")}</small>}</div></div>

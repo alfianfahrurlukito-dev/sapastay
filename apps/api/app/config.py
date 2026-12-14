@@ -111,6 +111,11 @@ class Settings(BaseSettings):
     # One-time PMS integration setup fee; credits no balance and extends no
     # paid period.
     billing_pms_setup_price_idr: int = 250000
+    # Self-service hotels start on a free trial instead of paying on day one:
+    # this many days of access plus the AI credit below, granted once when
+    # the hotel signs up. Zero days turns the trial off.
+    billing_trial_days: int = 14
+    billing_trial_credit_idr: int = 20000
 
     # Where the portal's people can get a mobile app for it, if the deployment
     # publishes one: the store pages, shown as the stores' own badges on the

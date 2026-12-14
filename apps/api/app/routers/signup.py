@@ -12,6 +12,7 @@ WhatsApp number and agent knowledge remains an assisted onboarding step.
 """
 
 import logging
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, EmailStr, Field
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..database import get_db
-from ..models import Agency, Client, PortalUser, new_uuid
+from ..models import Agency, Client, LedgerEntry, PortalUser, new_uuid, now_utc
 from ..ratelimit import login_rate_limit
 from ..security import create_portal_token, hash_password
 from ..slugs import unique_slug
@@ -76,11 +77,32 @@ def hotel_signup(payload: HotelSignupRequest, response: Response, db: Session = 
         role="admin",
         password_hash=hash_password(payload.password),
     )
+    # A self-service hotel starts on a free trial: the platform is usable for
+    # a fixed number of days and comes with a small AI credit so the owner can
+    # test real guest conversations before subscribing.
+    settings = get_settings()
+    trial_days = max(settings.billing_trial_days, 0)
+    if trial_days:
+        client.trial_ends_at = now_utc() + timedelta(days=trial_days)
+        trial_credit = max(settings.billing_trial_credit_idr, 0)
+        if trial_credit:
+            client.ai_credit_balance_idr = trial_credit
+            client.ai_credit_expires_at = client.trial_ends_at
+            db.add(
+                LedgerEntry(
+                    id=new_uuid(),
+                    agency_id=agency.id,
+                    client_id=client.id,
+                    kind="trial",
+                    amount_idr=trial_credit,
+                    tokens=0,
+                    reference=f"trial:{client.id}",
+                    note=f"Free trial credit ({trial_days} days)",
+                )
+            )
     db.add(client)
     db.add(user)
     db.commit()
-
-    settings = get_settings()
     response.set_cookie(
         key="portal_access_token",
         value=create_portal_token(str(client.id), slug, str(user.id)),

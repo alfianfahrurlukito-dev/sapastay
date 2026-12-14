@@ -1,5 +1,5 @@
 """Self-service hotel sign-up: a new client + portal admin under the
-installation's agency, signed in and sent to portal billing."""
+installation's agency, signed in on a free trial and sent to portal billing."""
 
 from fastapi.testclient import TestClient
 
@@ -29,10 +29,27 @@ def test_hotel_signup_creates_client_admin_and_signs_in(authenticated_client: Te
     assert me.json()["role"] == "admin"
     assert me.json()["user_email"] == "made@villabaru.test"
 
-    # The new admin lands on billing with the manage permission already held.
+    # The new admin lands on billing with the manage permission already held,
+    # on the free trial: no wallet money yet, but the trial's AI credit.
     billing = authenticated_client.get(f"/api/portal/{body['portal_slug']}/billing")
     assert billing.status_code == 200
-    assert billing.json()["wallet_balance_idr"] == 0
+    summary = billing.json()
+    assert summary["wallet_balance_idr"] == 0
+    assert summary["trial_active"] is True
+    assert summary["trial_ends_at"] is not None
+    assert summary["ai_credit_balance_idr"] == get_settings().billing_trial_credit_idr
+
+
+def test_agency_created_clients_are_not_on_a_trial(authenticated_client: TestClient):
+    created = authenticated_client.post(
+        "/api/clients",
+        json={"name": "Hotel Tanpa Trial", "industry": "travel_hospitality", "business_type": "hotel", "is_active": True},
+    )
+    assert created.status_code == 201
+    balance = authenticated_client.get(f"/api/billing/clients/{created.json()['id']}/balance")
+    assert balance.status_code == 200
+    assert balance.json()["trial_active"] is False
+    assert balance.json()["trial_ends_at"] is None
 
 
 def test_hotel_signup_rejects_a_duplicate_email(authenticated_client: TestClient):

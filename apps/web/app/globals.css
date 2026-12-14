@@ -258,6 +258,12 @@ h1, h2, h3, .brand { font-family: var(--font-display); letter-spacing: -.015em; 
 .next-steps ol { margin: 0; padding: 0 23px 17px; list-style: none; }.next-steps li { min-height: 57px; display: flex; align-items: center; gap: 11px; position: relative; }.next-steps li > span { width: 27px; height: 27px; display: grid; place-items: center; z-index: 1; color: var(--purple); border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 50%; font-weight: 700; font-size: 12px; }.next-steps li:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 42px; height: 16px; border-left: 1px dashed var(--line-strong); }.next-steps li.done > span { color: white; border-color: var(--green); background: var(--green); }.next-steps li div { display: flex; flex-direction: column; gap: 3px; }.next-steps li strong { font-size: 12px; }.next-steps li small { color: var(--muted); font-size: 12px; }
 .home-next-steps { margin-bottom: 21px; }
 .home-next-steps .panel-head { align-items: flex-start; }
+/* The same first-steps list on a client page: each pending step carries the
+   action that completes it, so setting up a hotel needs no guessing. */
+.client-setup { margin: 4px 0 18px; }
+.client-setup .panel-head { align-items: flex-start; }
+.client-setup .setup-action { margin-left: auto; }
+.client-setup li.done .setup-action { display: none; }
 .steps-dismiss { flex: 0 0 auto; border-color: transparent; background: transparent; }
 .steps-dismiss:hover { border-color: var(--line); background: var(--surface-3); color: var(--ink); }
 
@@ -1258,6 +1264,12 @@ textarea { line-height: 1.55; }
 .portal-settings .portal-teams { height: auto; }
 .portal-settings .portal-templates { padding: 0; }
 .portal-settings .canned-editor { max-width: 560px; }
+/* The free trial, stated once at the top of Billing: a soft accent band
+   while the trial runs, a muted one after it ends. */
+.trial-banner { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; color: var(--accent-text); border: 1px solid var(--accent-line); border-radius: 7px; background: var(--accent-soft); }
+.trial-banner strong { font-size: 13px; }
+.trial-banner small { color: var(--muted); font-size: 12px; }
+.trial-banner.ended { color: var(--muted); border-color: var(--line); background: var(--surface-2); }
 /* The foot of the portal sidebar: a rule, then the person with their
    availability switch, plain on the sidebar, then Log out. */
 .portal-nav-foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line-soft); }

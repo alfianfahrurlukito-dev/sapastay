@@ -23,7 +23,7 @@ from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
 from ..services import poketo
-from ..services.billing import billing_configured, create_invoice, effective_ai_credit, resolve_billing_tier, subscription_price_idr
+from ..services.billing import billing_configured, create_invoice, effective_ai_credit, resolve_billing_tier, subscription_price_idr, trial_active, trial_days_left
 from ..schemas import ConversationFacets, ConversationReportPage
 from ..schemas import (
     ContactBlockOptions,
@@ -399,6 +399,9 @@ def portal_billing(
         "ai_credit_balance_idr": ai_credit,
         "ai_credit_expires_at": ai_credit_expires_at,
         "subscription_expires_at": client.subscription_expires_at,
+        "trial_ends_at": client.trial_ends_at,
+        "trial_active": trial_active(client),
+        "trial_days_left": trial_days_left(client),
         "pms_setup_paid_at": client.pms_setup_paid_at,
         "plans": {
             "essential": {

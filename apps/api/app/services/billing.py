@@ -18,6 +18,7 @@ that does not sell usage keeps behaving exactly as before.
 """
 
 import logging
+import math
 import uuid
 from datetime import datetime, timezone
 
@@ -54,6 +55,29 @@ def subscription_price_idr(settings, tier: str) -> int:
     if tier == poketo.TIER_ESSENTIAL:
         return settings.billing_essential_price_idr
     return settings.billing_subscription_price_idr
+
+
+def _trial_end(client: Client) -> datetime | None:
+    """The trial's end, timezone-aware; older rows may hold a naive value."""
+    ends_at = client.trial_ends_at
+    if ends_at is not None and ends_at.tzinfo is None:
+        ends_at = ends_at.replace(tzinfo=timezone.utc)
+    return ends_at
+
+
+def trial_active(client: Client, now=None) -> bool:
+    """Whether the client is inside the free trial granted at sign-up."""
+    ends_at = _trial_end(client)
+    return ends_at is not None and ends_at > (now or now_utc())
+
+
+def trial_days_left(client: Client, now=None) -> int:
+    """Whole days left in the trial, rounded up; zero outside the trial."""
+    moment = now or now_utc()
+    ends_at = _trial_end(client)
+    if ends_at is None or ends_at <= moment:
+        return 0
+    return max(0, math.ceil((ends_at - moment).total_seconds() / 86_400))
 
 
 def effective_ai_credit(client: Client, now=None) -> tuple[int, datetime | None]:
