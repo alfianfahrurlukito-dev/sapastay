@@ -22,7 +22,22 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.drop_constraint("fk_social_oauth_states_user_id", "social_oauth_states", type_="foreignkey")
+    # 0035 created the FK without an explicit name, so Postgres named it
+    # `social_oauth_states_user_id_fkey`. Look the real name up instead of
+    # assuming one: a wrong name here aborts the whole migration.
+    bind = op.get_bind()
+    names = bind.execute(
+        sa.text(
+            "SELECT c.conname FROM pg_constraint c "
+            "JOIN pg_class t ON t.oid = c.conrelid "
+            "JOIN pg_namespace n ON n.oid = t.relnamespace "
+            "WHERE c.contype = 'f' AND t.relname = 'social_oauth_states' "
+            "AND n.nspname = current_schema() "
+            "AND c.confrelid = 'users'::regclass"
+        )
+    ).scalars().all()
+    for name in names:
+        op.drop_constraint(name, "social_oauth_states", type_="foreignkey")
 
 
 def downgrade() -> None:
