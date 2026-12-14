@@ -8,6 +8,11 @@ import { fetchProfile, updateProfile, messageFrom, type HotelProfile } from "@/l
 
 type ProfileData = HotelProfile;
 
+/** The categories a property can pick from the chips; anything else is typed
+ * into the field below them. Plain words, kept in English like every other
+ * constant in the code — the field holds whatever the hotel writes. */
+const ROOM_CATEGORIES = ["Standard", "Deluxe", "Suite", "Twin", "Family", "Executive"];
+
 export function ProfileView({ slug, canManage }: {
   slug: string;
   canManage: boolean;
@@ -47,6 +52,12 @@ export function ProfileView({ slug, canManage }: {
 
   const setOta = (key: keyof ProfileData["ota_links"], value: string) =>
     setData({ ...data, ota_links: { ...data.ota_links, [key]: value || undefined } });
+
+  const roomCategories = data.room_category.split(",").map((item) => item.trim()).filter(Boolean);
+  const toggleRoomCategory = (name: string) => {
+    const next = roomCategories.includes(name) ? roomCategories.filter((item) => item !== name) : [...roomCategories, name];
+    setData({ ...data, room_category: next.join(", ") });
+  };
 
   return (
     <section className="form-section">
@@ -130,10 +141,22 @@ export function ProfileView({ slug, canManage }: {
               disabled={!canManage}
             />
           </div>
-          <div className="form-group">
-            <label>{t("portal.settings.profile.roomCategory")}</label>
+          <div className="form-group room-category">
+            <label title={t("portal.settings.profile.roomCategoryHint")}>{t("portal.settings.profile.roomCategory")}</label>
+            <div className="model-chips">
+              {ROOM_CATEGORIES.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={roomCategories.includes(name) ? "active" : ""}
+                  onClick={() => toggleRoomCategory(name)}
+                  disabled={!canManage}
+                >{name}</button>
+              ))}
+            </div>
             <input
               type="text"
+              placeholder="e.g. Standard, Deluxe, Suite"
               value={data.room_category}
               onChange={(e) => setData({ ...data, room_category: e.target.value })}
               disabled={!canManage}

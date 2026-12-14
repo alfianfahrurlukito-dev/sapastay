@@ -302,6 +302,8 @@ textarea { padding: 11px 12px; line-height: 1.55; resize: vertical; }
 input:focus, textarea:focus, select:focus, .phone-input:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 input::placeholder, textarea::placeholder { color: var(--faint); font-weight: 400; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+/* The room category row: the chips need the whole width of the form. */
+.room-category { grid-column: 1 / -1; }
 .field-help { color: var(--subtle); font-size: 12px; font-weight: 500; }
 .switch-row { min-height: 57px; padding: 10px 13px; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 20px; border: 1px solid var(--line); border-radius: 10px; }.switch-row span { display: flex; flex-direction: column; gap: 4px; }.switch-row strong { font-size: 12px; }.switch-row small { color: var(--muted); font-size: 12px; font-weight: 400; }.switch-row input { width: 39px; height: 22px; appearance: none; position: relative; padding: 0; flex: 0 0 auto; border: 0; border-radius: 99px; background: var(--surface-5); cursor: pointer; }.switch-row input::after { content: ""; position: absolute; width: 17px; height: 17px; left: 3px; top: 2.5px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 4px rgba(var(--shadow-rgb), calc(.2 * var(--shadow-k))); transition: .18s; }.switch-row input:checked { background: var(--purple); }.switch-row input:checked::after { transform: translateX(16px); }.switch-row.compact { margin-top: 5px; }
 .modal-actions { margin: 4px -26px -26px; padding: 17px 26px; display: flex; justify-content: flex-end; gap: 9px; border-top: 1px solid var(--line-soft); background: var(--surface-2); border-radius: 0 0 17px 17px; }

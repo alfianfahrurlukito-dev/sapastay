@@ -15,7 +15,7 @@ import type { Client, SocialChannel, SocialConfig, SocialHistoryJob, SocialPendi
  * `?line=<id>`) and the panels below then configure that one. `?new`, or an
  * empty list, starts another, through the same authorization or manual
  * credentials. The provider's dialog returns to this same address. */
-export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupProps & { provider: SocialProvider }) {
+export function SocialChannelSetup({ provider, client, onBack, request = api }: ChannelSetupProps & { provider: SocialProvider }) {
   const { t, lang } = useLanguage();
   const id = client.id;
   const [config, setConfig] = useState<SocialConfig[SocialProvider] | null>(null);
@@ -79,21 +79,21 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
 
   const loadHistory = useCallback(async (channelId: string) => {
     try {
-      setHistoryJob(await api<SocialHistoryJob>(`/social/${provider}/channels/${channelId}/import-history`));
+      setHistoryJob(await request<SocialHistoryJob>(`/social/${provider}/channels/${channelId}/import-history`));
       setHistoryPollFailed(false);
     } catch (err) {
       setHistoryJob(null);
       if (!(err instanceof ApiError && err.status === 404)) setHistoryPollFailed(true);
     }
-  }, [provider]);
+  }, [provider, request]);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
       const [setup, items, selection] = await Promise.all([
-        api<SocialConfig>("/social/config"),
-        api<SocialChannel[]>(`/social/${provider}/clients/${id}/channels`),
-        api<SocialPending>(`/social/${provider}/oauth/pending?client_id=${encodeURIComponent(id)}`).catch((err) => {
+        request<SocialConfig>("/social/config"),
+        request<SocialChannel[]>(`/social/${provider}/clients/${id}/channels`),
+        request<SocialPending>(`/social/${provider}/oauth/pending?client_id=${encodeURIComponent(id)}`).catch((err) => {
           if (err instanceof ApiError && err.status === 404) return null;
           throw err;
         }),
@@ -117,7 +117,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
       }
     } catch (err) { setError(messageFrom(err)); }
     finally { setLoading(false); }
-  }, [id, client, provider, applyChannel, startAdding, showList, loadHistory]);
+  }, [id, client, provider, applyChannel, startAdding, showList, loadHistory, request]);
   useEffect(() => { void load(); }, [load]);
   const importing = historyJob?.status === "pending" || historyJob?.status === "processing";
   const channelId = channel?.id ?? null;
@@ -129,14 +129,14 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
       if (polling) return;
       polling = true;
       try {
-        const job = await api<SocialHistoryJob>(`/social/${provider}/channels/${channelId}/import-history`);
+        const job = await request<SocialHistoryJob>(`/social/${provider}/channels/${channelId}/import-history`);
         if (!cancelled) { setHistoryJob(job); setHistoryPollFailed(false); }
       } catch {
         if (!cancelled) setHistoryPollFailed(true);
       } finally { polling = false; }
     }, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [provider, channelId, importing]);
+  }, [provider, channelId, importing, request]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(""); setCallbackIssue(null); setSaved(false);
@@ -147,7 +147,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
 
   async function authorize() {
     await run(async () => {
-      const result = await api<{ authorization_url: string }>(`/social/${provider}/oauth/start`, {
+      const result = await request<{ authorization_url: string }>(`/social/${provider}/oauth/start`, {
         method: "POST", body: JSON.stringify({ client_id: id, agent_id: agentId, next_path: `/clients/${id}/channels/${provider}` }),
       });
       const url = new URL(result.authorization_url);
@@ -160,7 +160,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
   async function complete() {
     if (!pending || !accountChoice) return;
     await run(async () => {
-      const connected = await api<SocialChannel>(`/social/${provider}/oauth/complete`, {
+      const connected = await request<SocialChannel>(`/social/${provider}/oauth/complete`, {
         method: "POST", body: JSON.stringify({ setup_id: pending.setup_id, external_account_id: accountChoice }),
       });
       applyChannel(connected); setPending(null); setSaved(true);
@@ -171,7 +171,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
   async function saveDetails() {
     if (!channel) return;
     await run(async () => {
-      applyChannel(await api<SocialChannel>(path, { method: "PATCH", body: JSON.stringify({ agent_id: agentId, label: label.trim() }) }));
+      applyChannel(await request<SocialChannel>(path, { method: "PATCH", body: JSON.stringify({ agent_id: agentId, label: label.trim() }) }));
       setSaved(true);
     });
   }
@@ -182,7 +182,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
       if (appId.trim()) payload.app_id = appId.trim();
       if (accessToken.trim()) payload.access_token = accessToken.trim();
       if (appSecret.trim()) payload.app_secret = appSecret.trim();
-      applyChannel(await api<SocialChannel>(path, { method: "PUT", body: JSON.stringify(payload) }));
+      applyChannel(await request<SocialChannel>(path, { method: "PUT", body: JSON.stringify(payload) }));
       setSaved(true);
     });
   }
@@ -190,7 +190,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
   async function importHistory() {
     if (importing || !channel) return;
     await run(async () => {
-      setHistoryJob(await api<SocialHistoryJob>(`${path}/import-history`, { method: "POST", body: "{}" }));
+      setHistoryJob(await request<SocialHistoryJob>(`${path}/import-history`, { method: "POST", body: "{}" }));
       setHistoryPollFailed(false);
     });
   }
@@ -198,7 +198,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
   async function disconnect() {
     if (!channel) return;
     await run(async () => {
-      await api(`${path}/disconnect`, { method: "POST" });
+      await request(`${path}/disconnect`, { method: "POST" });
       // The account is gone; back to the list, or start over with none left.
       const rest = lines.filter((line) => line.id !== channel.id);
       setLines(rest); setDisconnectOpen(false);
@@ -244,7 +244,7 @@ export function SocialChannelSetup({ provider, client, onBack }: ChannelSetupPro
         {channel?.last_error && <Alert>{channel.last_error}</Alert>}
         {pending && <div className="social-selection"><h3>{t("social.chooseAccount")}</h3><p>{t("social.chooseAccountCopy")}</p><label>{t("social.chooseAccount")}<select value={accountChoice} onChange={(event) => setAccountChoice(event.target.value)} disabled={busy}><option value="">{t("social.accountPlaceholder")}</option>{pending.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.username ? ` (@${account.username})` : ""} · {account.id}</option>)}</select></label><button className="button primary" onClick={complete} disabled={!accountChoice || busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <CheckCircle2 size={17} />} {t("social.finish")}</button></div>}
         {!config.oauth_ready && <p className="social-setup-notice">{t(config.source === "managed" ? "social.managedNotReady" : "social.operatorNotReady")}</p>}
-        <div className="wa-actions"><button className="button primary" onClick={authorize} disabled={!config.oauth_ready || !agentId || busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <Plug size={17} />} {t(channel || pending ? "social.reconnect" : "social.connect")}</button>{channel?.has_access_token && <button className="button secondary" disabled={busy} onClick={() => run(async () => { applyChannel(await api<SocialChannel>(`${path}/connect`, { method: "POST" })); setSaved(true); })}>{t(connected ? "social.verify" : "social.connectSaved")}</button>}{channel && <button className="button danger" onClick={() => setDisconnectOpen(true)} disabled={busy}><Power size={17} /> {t("social.disconnect")}</button>}</div>
+        <div className="wa-actions"><button className="button primary" onClick={authorize} disabled={!config.oauth_ready || !agentId || busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <Plug size={17} />} {t(channel || pending ? "social.reconnect" : "social.connect")}</button>{channel?.has_access_token && <button className="button secondary" disabled={busy} onClick={() => run(async () => { applyChannel(await request<SocialChannel>(`${path}/connect`, { method: "POST" })); setSaved(true); })}>{t(connected ? "social.verify" : "social.connectSaved")}</button>}{channel && <button className="button danger" onClick={() => setDisconnectOpen(true)} disabled={busy}><Power size={17} /> {t("social.disconnect")}</button>}</div>
         <Modal open={disconnectOpen} title={t("social.disconnectTitle", { name: channel?.display_name || channel?.username || channel?.external_account_id || "" })} onClose={() => setDisconnectOpen(false)}>
           <div className="modal-form">
             <p className="modal-copy">{t("social.disconnectCopy")}</p>

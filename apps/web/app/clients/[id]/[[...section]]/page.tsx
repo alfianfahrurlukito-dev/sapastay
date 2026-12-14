@@ -20,7 +20,7 @@ import { FormSkeleton, ListRowsSkeleton } from "@/components/skeleton";
 import { useToast } from "@/components/toast";
 import { PasswordInput } from "@/components/password-input";
 import { PasswordGenerator } from "@/components/password-generator";
-import { accountName, ChannelIcon } from "@/lib/channels";
+import { accountName, ChannelIcon, ChannelStateBadge, manyState, socialState, type ChannelState, type ChannelStatus } from "@/lib/channels";
 import { WhatsAppCloudSetup } from "@/components/channels/whatsapp-cloud";
 import { WhatsAppSetup } from "@/components/channels/whatsapp";
 import { WebChatSetup } from "@/components/channels/webchat";
@@ -39,33 +39,7 @@ type ChannelKey = "whatsapp_cloud" | "whatsapp" | "webchat" | "instagram" | "mes
 /** A channel's setup view, named in the address as `/channels/<kind>`. */
 type ChannelKind = "whatsapp-cloud" | "whatsapp" | "webchat" | "instagram" | "messenger" | "telegram" | "phone";
 const CHANNEL_KINDS: ChannelKind[] = ["whatsapp-cloud", "whatsapp", "webchat", "instagram", "messenger", "telegram", "phone"];
-type ChannelState = "loading" | "off" | "pending" | "connected" | "disconnected";
-type ChannelStatus = { state: ChannelState; detail?: string };
 
-function socialState(channel: SocialChannel | TelegramChannel | null): ChannelStatus {
-  if (!channel) return { state: "off" };
-  return { state: channel.is_enabled && channel.status === "connected" ? "connected" : "disconnected", detail: channel.username ? `@${channel.username}` : channel.display_name || "" };
-}
-
-/** The card state for a kind with several accounts: connected when any is,
- * pending when any is; the detail is the single account's, or their names. */
-function manyState<T>(items: T[], stateOf: (item: T) => ChannelState, detailOf: (item: T) => string, nameOf: (item: T, n: number) => string, summary: string): ChannelStatus {
-  if (!items.length) return { state: "off" };
-  const states = items.map(stateOf);
-  const state: ChannelState = states.includes("connected") ? "connected" : states.includes("pending") ? "pending" : "disconnected";
-  if (items.length === 1) return { state, detail: detailOf(items[0]) };
-  const names = items.map((item, index) => nameOf(item, index + 1));
-  return { state, detail: items.length <= 3 ? names.join(" \u00b7 ") : summary };
-}
-
-/** A small dot beside the channel's name: green connected, amber connecting,
- * red disconnected, grey never set up. The words live in the tooltip. */
-function ChannelStateBadge({ state }: { state: ChannelState }) {
-  const t = useT();
-  if (state === "loading") return null;
-  const label = state === "connected" ? t("clients.detail.channelConnected") : state === "pending" ? t("clients.detail.channelPending") : state === "disconnected" ? t("clients.detail.channelDisconnected") : t("clients.detail.channelNotConnected");
-  return <i className={`channel-state-dot ${state}`} title={label} aria-label={label} role="img" />;
-}
 type DeletionPreview = { agents: number; channels: number; conversations: number; contacts: number; portal_users: number };
 
 export default function ClientDetailPage() {

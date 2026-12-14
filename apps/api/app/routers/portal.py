@@ -1744,6 +1744,23 @@ async def portal_oauth_complete(slug: str, provider: str, payload: SocialOAuthCo
     return await social_routes.complete_oauth(provider, payload, db=db, user=_channel_actor(client, user))
 
 
+@router.get("/{slug}/channels/{kind}/{ref}", dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_channel(slug: str, kind: str, ref: uuid.UUID, client: Client = Depends(_portal_client),
+                   user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """One channel of any kind — what a QR line's poll reads while it links."""
+    if kind not in CHANNEL_MODELS:
+        raise HTTPException(status_code=404, detail="Unknown channel kind")
+    _channel_ref(db, client, CHANNEL_MODELS[kind], ref)
+    actor = _channel_actor(client, user)
+    if kind == "whatsapp":
+        return whatsapp_routes.get_channel(ref, db=db, user=actor)
+    if kind == "whatsapp-cloud":
+        return whatsapp_cloud_routes.get_channel(ref, db=db, user=actor)
+    if kind == "telegram":
+        return telegram_routes.get_channel(ref, db=db, user=actor)
+    return social_routes.get_channel(kind, ref, db=db, user=actor)
+
+
 @router.get("/{slug}/channels/{kind}/{ref}/import-history", dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
 def portal_history_import_status(slug: str, kind: str, ref: uuid.UUID, client: Client = Depends(_portal_client),
                                  user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):

@@ -1,11 +1,57 @@
 import { BadgeCheck, Facebook, FlaskConical, Globe, Instagram, MessageCircle, Phone, Send } from "lucide-react";
-import type { I18nKey } from "@/lib/i18n";
-import type { Client } from "@/types";
+import { api } from "@/lib/api";
+import { useT, type I18nKey } from "@/lib/i18n";
+import type { Client, SocialChannel, TelegramChannel } from "@/types";
+
+/** What a channel's setup view calls instead of `api` when it runs inside a
+ * portal: the same signature, but every path is rewritten to the portal's own
+ * channel routes first (see `portalChannelPath`). */
+export type ChannelRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 /** What a channel's setup view receives. It opens inside the client's
- * Channels tab, which keeps `?channel=<kind>` in the address while it is
- * open; `onBack` returns to the tab's cards. */
-export type ChannelSetupProps = { client: Client; onBack: () => void };
+ * Channels tab — the agency's, or the portal's own — which keeps
+ * `?channel=<kind>` in the address while it is open; `onBack` returns to the
+ * tab's cards. `request` defaults to the agency API; a portal passes
+ * `portalChannelRequest(slug)` so the same screens call its routes. */
+export type ChannelSetupProps = { client: Client; onBack: () => void; request?: ChannelRequest };
+
+/** The portal's own path for an agency channel path: the client id segment
+ * disappears (the session already names the client) and the agency prefix
+ * becomes `/portal/<slug>/channels`. Anything unrecognised passes through
+ * unchanged, so a call the portal cannot serve fails loudly instead of
+ * quietly reaching an agency API this session has no login for. */
+export function portalChannelPath(slug: string, path: string): string {
+  const cut = path.indexOf("?");
+  const pathname = cut === -1 ? path : path.slice(0, cut);
+  const query = cut === -1 ? "" : path.slice(cut);
+  const base = `/portal/${slug}/channels`;
+  const [head, ...rest] = pathname.split("/").filter(Boolean);
+  let target: string | null = null;
+  if (head === "social") {
+    const [provider, marker, ...tail] = rest;
+    target = rest.length === 1 && provider === "config" ? `${base}/social/config`
+      : marker === "clients" ? `${base}/${provider}`
+      : marker === "oauth" ? `${base}/${provider}/oauth/${tail.join("/")}`
+      : marker === "channels" && tail.length ? `${base}/${provider}/${tail.join("/")}`
+      : null;
+  } else if (head === "webchat") {
+    // One widget per client: its routes carry no channel id.
+    target = rest[0] === "channels" ? `${base}/webchat` : null;
+  } else if (head === "whatsapp" || head === "whatsapp-cloud" || head === "telegram") {
+    const [marker, ...tail] = rest;
+    target = marker === "clients" ? `${base}/${head}`
+      : marker === "channels" && tail.length ? `${base}/${head}/${tail.join("/")}`
+      : null;
+  }
+  return (target ?? pathname) + query;
+}
+
+/** The fetcher a portal hands its setup screens: `api` with every path
+ * rewritten by `portalChannelPath`. Keep one per slug (in a memo or state) —
+ * a fresh identity each render would restart every effect depending on it. */
+export function portalChannelRequest(slug: string): ChannelRequest {
+  return <T,>(path: string, options?: RequestInit) => api<T>(portalChannelPath(slug, path), options);
+}
 
 export const INBOX_CHANNELS = ["whatsapp", "whatsapp_cloud", "instagram", "messenger", "telegram", "widget", "phone", "playground"] as const;
 const labels: Record<string, I18nKey> = {
@@ -28,6 +74,36 @@ export function ChannelIcon({ channel, size = 10 }: { channel: string; size?: nu
     : channel === "whatsapp_cloud" ? BadgeCheck : channel === "widget" ? Globe : channel === "phone" ? Phone
     : channel === "playground" ? FlaskConical : MessageCircle;
   return <Icon size={size} />;
+}
+
+/** A channel card's dot: green connected, amber connecting, red disconnected,
+ * grey never set up. The words live in the tooltip. */
+export type ChannelState = "loading" | "off" | "pending" | "connected" | "disconnected";
+export type ChannelStatus = { state: ChannelState; detail?: string };
+
+export function ChannelStateBadge({ state }: { state: ChannelState }) {
+  const t = useT();
+  if (state === "loading") return null;
+  const label = state === "connected" ? t("clients.detail.channelConnected") : state === "pending" ? t("clients.detail.channelPending") : state === "disconnected" ? t("clients.detail.channelDisconnected") : t("clients.detail.channelNotConnected");
+  return <i className={`channel-state-dot ${state}`} title={label} aria-label={label} role="img" />;
+}
+
+/** The card state for a Meta-ish account: connected when it is enabled and
+ * authorized, and its handle as the detail. */
+export function socialState(channel: SocialChannel | TelegramChannel | null): ChannelStatus {
+  if (!channel) return { state: "off" };
+  return { state: channel.is_enabled && channel.status === "connected" ? "connected" : "disconnected", detail: channel.username ? `@${channel.username}` : channel.display_name || "" };
+}
+
+/** The card state for a kind with several accounts: connected when any is,
+ * pending when any is; the detail is the single account's, or their names. */
+export function manyState<T>(items: T[], stateOf: (item: T) => ChannelState, detailOf: (item: T) => string, nameOf: (item: T, n: number) => string, summary: string): ChannelStatus {
+  if (!items.length) return { state: "off" };
+  const states = items.map(stateOf);
+  const state: ChannelState = states.includes("connected") ? "connected" : states.includes("pending") ? "pending" : "disconnected";
+  if (items.length === 1) return { state, detail: detailOf(items[0]) };
+  const names = items.map((item, index) => nameOf(item, index + 1));
+  return { state, detail: items.length <= 3 ? names.join(" \u00b7 ") : summary };
 }
 
 /** Channels whose replies wait in a queue and follow the channel's own rules

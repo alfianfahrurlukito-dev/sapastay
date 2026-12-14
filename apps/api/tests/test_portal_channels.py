@@ -103,6 +103,9 @@ def test_admin_lists_and_adds_whatsapp_lines(owner_client: TestClient):
 
     lines = owner_client.get(f"{base}/channels/whatsapp").json()
     assert [row["label"] for row in lines] == ["Front desk"]
+    single = owner_client.get(f"{base}/channels/whatsapp/{lines[0]['id']}")
+    assert single.status_code == 200, single.text
+    assert single.json()["label"] == "Front desk"
     renamed = owner_client.put(
         f"{base}/channels/whatsapp/{lines[0]['id']}",
         json={"agent_id": agent["id"], "label": "Reception"},
@@ -176,6 +179,7 @@ def test_a_channel_of_another_client_is_not_reachable(owner_client: TestClient):
 
     # The first portal names a channel it does not own: refused before the
     # agency handler runs, which only scopes by agency.
+    assert owner_client.get(f"{base}/channels/whatsapp/{line['id']}").status_code == 404
     renamed = owner_client.put(
         f"{base}/channels/whatsapp/{line['id']}",
         json={"agent_id": first_agent["id"], "label": "Mine now"},
@@ -198,6 +202,7 @@ def test_unknown_kinds_and_actions_are_404(owner_client: TestClient):
     missing = uuid.uuid4()
 
     assert owner_client.get(f"{base}/channels/carrier-pigeon").status_code == 404
+    assert owner_client.get(f"{base}/channels/carrier-pigeon/{missing}").status_code == 404
     assert owner_client.post(
         f"{base}/channels/carrier-pigeon/oauth/start",
         json={"client_id": customer["id"], "agent_id": agent["id"]},

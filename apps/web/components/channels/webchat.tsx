@@ -18,7 +18,7 @@ const DEFAULT_LOOK: WidgetAppearance = { display: "bubble", header_title: "", he
 const MAX_SUGGESTIONS = 6;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-export function WebChatSetup({ client, onBack }: ChannelSetupProps) {
+export function WebChatSetup({ client, onBack, request = api }: ChannelSetupProps) {
   const t = useT();
   const toast = useToast();
   const id = client.id;
@@ -34,7 +34,7 @@ export function WebChatSetup({ client, onBack }: ChannelSetupProps) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<WidgetChannel>(`/webchat/channels/${id}`)
+    request<WidgetChannel>(`/webchat/channels/${id}`)
       .then((current) => {
         setChannel(current);
         setAgentId(current.agent_id);
@@ -49,13 +49,13 @@ export function WebChatSetup({ client, onBack }: ChannelSetupProps) {
         setChannel(null);
       })
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, request]);
 
   async function save() {
     if (!agentId) return;
     setBusy(true); setError("");
     try {
-      const saved = await api<WidgetChannel>(`/webchat/channels/${id}`, { method: "PUT", body: JSON.stringify({ agent_id: agentId, is_enabled: enabled, greeting, color, position, appearance: look }) });
+      const saved = await request<WidgetChannel>(`/webchat/channels/${id}`, { method: "PUT", body: JSON.stringify({ agent_id: agentId, is_enabled: enabled, greeting, color, position, appearance: look }) });
       setChannel(saved);
       setLook(saved.appearance);
       toast.success(t("clients.webchat.saved"));

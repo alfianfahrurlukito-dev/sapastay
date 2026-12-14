@@ -35,7 +35,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
  * view opens on the list of them; one is picked from there (or named by
  * `?line=<id>`) and the panels below then configure that one. `?new`, or an
  * empty list, starts another. */
-export function WhatsAppCloudSetup({ client, onBack }: ChannelSetupProps) {
+export function WhatsAppCloudSetup({ client, onBack, request = api }: ChannelSetupProps) {
   const t = useT();
   const id = client.id;
   const [lines, setLines] = useState<WhatsAppCloudChannel[]>([]);
@@ -73,7 +73,7 @@ export function WhatsAppCloudSetup({ client, onBack }: ChannelSetupProps) {
   const startAdding = useCallback(() => { show(null); setAdding(true); }, [show]);
 
   useEffect(() => {
-    api<WhatsAppCloudChannel[]>(`/whatsapp-cloud/clients/${id}/channels`)
+    request<WhatsAppCloudChannel[]>(`/whatsapp-cloud/clients/${id}/channels`)
       .then((items) => {
         setLines(items);
         const wanted = requestedLine();
@@ -81,7 +81,7 @@ export function WhatsAppCloudSetup({ client, onBack }: ChannelSetupProps) {
         if (wanted.adding || (!line && !items.length)) startAdding(); else show(line);
       })
       .catch((err) => setError(messageFrom(err))).finally(() => setLoading(false));
-  }, [id, show, startAdding]);
+  }, [id, show, startAdding, request]);
 
   async function save(): Promise<WhatsAppCloudChannel | null> {
     if (!agentId) return null;
@@ -90,8 +90,8 @@ export function WhatsAppCloudSetup({ client, onBack }: ChannelSetupProps) {
     if (appSecret.trim()) payload.app_secret = appSecret.trim();
     const body = JSON.stringify(payload);
     const saved = channel
-      ? await api<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${channel.id}`, { method: "PUT", body })
-      : await api<WhatsAppCloudChannel>(`/whatsapp-cloud/clients/${id}/channels`, { method: "POST", body });
+      ? await request<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${channel.id}`, { method: "PUT", body })
+      : await request<WhatsAppCloudChannel>(`/whatsapp-cloud/clients/${id}/channels`, { method: "POST", body });
     upsert(saved); setAdding(false); setSelectedId(saved.id); rememberLine(saved.id);
     setAccessToken(""); setAppSecret("");
     return saved;
@@ -106,7 +106,7 @@ export function WhatsAppCloudSetup({ client, onBack }: ChannelSetupProps) {
     setBusy(true); setError("");
     try {
       const saved = await save();
-      if (saved) upsert(await api<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${saved.id}/connect`, { method: "POST" }));
+      if (saved) upsert(await request<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${saved.id}/connect`, { method: "POST" }));
     } catch (err) { setError(messageFrom(err)); } finally { setBusy(false); }
   }
 
@@ -115,21 +115,21 @@ export function WhatsAppCloudSetup({ client, onBack }: ChannelSetupProps) {
     if (!channel) return;
     setBusy(true); setError(""); setRefreshNotice("");
     try {
-      upsert(await api<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${channel.id}/refresh`, { method: "POST" }));
+      upsert(await request<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${channel.id}/refresh`, { method: "POST" }));
       setRefreshNotice(t("clients.whatsappCloud.refreshed"));
     } catch (err) { setError(messageFrom(err)); } finally { setBusy(false); }
   }
 
   async function disconnect() {
     if (!channel) return;
-    upsert(await api<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${channel.id}/disconnect`, { method: "POST" }));
+    upsert(await request<WhatsAppCloudChannel>(`/whatsapp-cloud/channels/${channel.id}/disconnect`, { method: "POST" }));
   }
 
   async function remove() {
     if (!channel) return;
     setBusy(true); setError("");
     try {
-      await api(`/whatsapp-cloud/channels/${channel.id}`, { method: "DELETE" });
+      await request(`/whatsapp-cloud/channels/${channel.id}`, { method: "DELETE" });
       const rest = lines.filter((line) => line.id !== channel.id);
       setLines(rest); setRemoving(false);
       if (rest.length) show(null); else startAdding();

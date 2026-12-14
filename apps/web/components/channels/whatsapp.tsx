@@ -24,7 +24,7 @@ const stateKeys: Record<WhatsAppChannel["status"], { label: I18nKey; copy: I18nK
  * opens on the list of them; one is picked from there (or named by
  * `?line=<id>`) and the panels below then configure that one. `?new`, or an
  * empty list, starts another. */
-export function WhatsAppSetup({ client, onBack }: ChannelSetupProps) {
+export function WhatsAppSetup({ client, onBack, request = api }: ChannelSetupProps) {
   const t = useT();
   const id = client.id;
   const [lines, setLines] = useState<WhatsAppChannel[]>([]);
@@ -55,7 +55,7 @@ export function WhatsAppSetup({ client, onBack }: ChannelSetupProps) {
   const startAdding = useCallback(() => { show(null); setAdding(true); }, [show]);
 
   useEffect(() => {
-    api<WhatsAppChannel[]>(`/whatsapp/clients/${id}/channels`)
+    request<WhatsAppChannel[]>(`/whatsapp/clients/${id}/channels`)
       .then((items) => {
         setLines(items);
         const wanted = requestedLine();
@@ -63,21 +63,21 @@ export function WhatsAppSetup({ client, onBack }: ChannelSetupProps) {
         if (wanted.adding || (!line && !items.length)) startAdding(); else show(line);
       })
       .catch((err) => setError(messageFrom(err))).finally(() => setLoading(false));
-  }, [id, show, startAdding]);
+  }, [id, show, startAdding, request]);
 
   // The selected line is polled while it exists: the QR and the connection state come from the bridge.
   const channelId = channel?.id ?? null;
   useEffect(() => {
     if (!channelId) return;
-    const timer = window.setInterval(() => { api<WhatsAppChannel>(`/whatsapp/channels/${channelId}`).then(upsert).catch((err) => setError(messageFrom(err))); }, 2500);
+    const timer = window.setInterval(() => { request<WhatsAppChannel>(`/whatsapp/channels/${channelId}`).then(upsert).catch((err) => setError(messageFrom(err))); }, 2500);
     return () => window.clearInterval(timer);
-  }, [channelId, upsert]);
+  }, [channelId, upsert, request]);
 
   async function save(): Promise<WhatsAppChannel> {
     const body = JSON.stringify({ agent_id: agentId, label: label.trim() });
     const saved = channel
-      ? await api<WhatsAppChannel>(`/whatsapp/channels/${channel.id}`, { method: "PUT", body })
-      : await api<WhatsAppChannel>(`/whatsapp/clients/${id}/channels`, { method: "POST", body });
+      ? await request<WhatsAppChannel>(`/whatsapp/channels/${channel.id}`, { method: "PUT", body })
+      : await request<WhatsAppChannel>(`/whatsapp/clients/${id}/channels`, { method: "POST", body });
     upsert(saved); setAdding(false); setSelectedId(saved.id); rememberLine(saved.id);
     return saved;
   }
@@ -87,7 +87,7 @@ export function WhatsAppSetup({ client, onBack }: ChannelSetupProps) {
     setBusy(true); setError("");
     try {
       const saved = await save();
-      upsert(await api<WhatsAppChannel>(`/whatsapp/channels/${saved.id}/connect`, { method: "POST" }));
+      upsert(await request<WhatsAppChannel>(`/whatsapp/channels/${saved.id}/connect`, { method: "POST" }));
     } catch (err) { setError(messageFrom(err)); } finally { setBusy(false); }
   }
 
@@ -98,14 +98,14 @@ export function WhatsAppSetup({ client, onBack }: ChannelSetupProps) {
 
   async function disconnect() {
     if (!channel) return;
-    upsert(await api<WhatsAppChannel>(`/whatsapp/channels/${channel.id}/disconnect`, { method: "POST" }));
+    upsert(await request<WhatsAppChannel>(`/whatsapp/channels/${channel.id}/disconnect`, { method: "POST" }));
   }
 
   async function remove() {
     if (!channel) return;
     setBusy(true); setError("");
     try {
-      await api(`/whatsapp/channels/${channel.id}`, { method: "DELETE" });
+      await request(`/whatsapp/channels/${channel.id}`, { method: "DELETE" });
       const rest = lines.filter((line) => line.id !== channel.id);
       setLines(rest); setRemoving(false);
       if (rest.length) show(null); else startAdding();

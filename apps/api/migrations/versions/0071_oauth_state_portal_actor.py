@@ -21,6 +21,11 @@ branch_labels = None
 depends_on = None
 
 
+# contract: reviewed. Only the constraint goes: no column, type or row changes,
+# and every user_id already stored is an agency user id that still exists, so
+# the previous release keeps reading and writing the same values unchanged. It
+# never needed the FK to resolve the actor (it looked the user up itself), and
+# the portal writes portal-user ids only on installations that ran this.
 def upgrade() -> None:
     # 0035 created the FK without an explicit name, so Postgres named it
     # `social_oauth_states_user_id_fkey`. Look the real name up instead of

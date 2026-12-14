@@ -35,6 +35,10 @@ const en = {
   },
   settings: {
     templatesCopy: "Approved templates are the only way to reach someone first, or after 24 hours without a reply. Meta reviews each one.",
+    channels: {
+      title: "Channels",
+      copy: "Connect the channels your guests message you on. Each one is answered by the agent you assign to it.",
+    },
     profile: {
       title: "Profile",
       description: "Update your property details so the AI agent can provide accurate information to guests.",
@@ -46,6 +50,7 @@ const en = {
       checkOut: "Check-out time",
       roomCount: "Room count",
       roomCategory: "Room category",
+      roomCategoryHint: "Pick the categories you offer, or type your own in the field. Separate several with commas.",
       priceRange: "Nightly rate",
       cancellationPolicy: "Cancellation policy",
       facilities: "Facilities",
@@ -706,6 +711,10 @@ const es: typeof en = {
   },
   settings: {
     templatesCopy: "Las plantillas aprobadas son la única forma de escribirle a alguien primero, o tras 24 horas sin respuesta. Meta revisa cada una.",
+    channels: {
+      title: "Canales",
+      copy: "Conecta los canales por los que tus huéspedes te escriben. Cada uno lo responde el agente que le asignes.",
+    },
     profile: {
       title: "Perfil",
       description: "Actualiza los detalles de tu propiedad para que el agente de IA pueda proporcionar información precisa a los huéspedes.",
@@ -717,6 +726,7 @@ const es: typeof en = {
       checkOut: "Hora de check-out",
       roomCount: "Cantidad de habitaciones",
       roomCategory: "Categoría de habitaciones",
+      roomCategoryHint: "Elige las categorías que ofreces o escribe las tuyas en el campo. Separa varias con comas.",
       priceRange: "Tarifa por noche",
       cancellationPolicy: "Política de cancelación",
       facilities: "Instalaciones",

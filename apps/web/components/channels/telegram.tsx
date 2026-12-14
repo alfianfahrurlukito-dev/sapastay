@@ -14,7 +14,7 @@ import type { Client, TelegramChannel } from "@/types";
  * on the list of bots; one is picked from there (or named by `?line=<id>`)
  * and the panels below then configure it. `?new`, or an empty list, adds
  * another with the token @BotFather issued for it. */
-export function TelegramSetup({ client, onBack }: ChannelSetupProps) {
+export function TelegramSetup({ client, onBack, request = api }: ChannelSetupProps) {
   const t = useT();
   const [bots, setBots] = useState<TelegramChannel[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export function TelegramSetup({ client, onBack }: ChannelSetupProps) {
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const items = await api<TelegramChannel[]>(`/telegram/clients/${client.id}/channels`);
+      const items = await request<TelegramChannel[]>(`/telegram/clients/${client.id}/channels`);
       setBots(items);
       const wanted = requestedLine();
       const line = items.find((item) => item.id === wanted.line) ?? null;
@@ -56,7 +56,7 @@ export function TelegramSetup({ client, onBack }: ChannelSetupProps) {
       else showList();
     } catch (err) { setError(messageFrom(err)); }
     finally { setLoading(false); }
-  }, [client, apply, startAdding, showList]);
+  }, [client, apply, startAdding, showList, request]);
   useEffect(() => { void load(); }, [load]);
 
   async function run(action: () => Promise<void>) {
@@ -67,7 +67,7 @@ export function TelegramSetup({ client, onBack }: ChannelSetupProps) {
   }
 
   const connect = () => run(async () => {
-    apply(await api<TelegramChannel>(`/telegram/clients/${client.id}/channels`, {
+    apply(await request<TelegramChannel>(`/telegram/clients/${client.id}/channels`, {
       method: "POST", body: JSON.stringify({ agent_id: agentId, token: token.trim(), label: label.trim() || null }),
     }));
     setSaved(true);
@@ -77,19 +77,19 @@ export function TelegramSetup({ client, onBack }: ChannelSetupProps) {
     if (!bot) return;
     const body: Record<string, string> = { agent_id: agentId, label: label.trim() };
     if (token.trim()) body.token = token.trim();
-    apply(await api<TelegramChannel>(`/telegram/channels/${bot.id}`, { method: "PATCH", body: JSON.stringify(body) }));
+    apply(await request<TelegramChannel>(`/telegram/channels/${bot.id}`, { method: "PATCH", body: JSON.stringify(body) }));
     setSaved(true);
   });
 
   const verify = () => run(async () => {
     if (!bot) return;
-    apply(await api<TelegramChannel>(`/telegram/channels/${bot.id}/connect`, { method: "POST" }));
+    apply(await request<TelegramChannel>(`/telegram/channels/${bot.id}/connect`, { method: "POST" }));
     setSaved(true);
   });
 
   const disconnect = () => run(async () => {
     if (!bot) return;
-    await api(`/telegram/channels/${bot.id}/disconnect`, { method: "POST" });
+    await request(`/telegram/channels/${bot.id}/disconnect`, { method: "POST" });
     const rest = bots.filter((item) => item.id !== bot.id);
     setBots(rest); setDisconnectOpen(false);
     if (rest.length) showList(); else startAdding(client);

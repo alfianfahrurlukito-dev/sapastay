@@ -242,7 +242,7 @@ function PortalInbox({ slug, portal, session, logout }: { slug: string; portal: 
   }), [slug, toast]);
   useEffect(() => {
     if (!addressReady) return;
-    showSections(addressBase.current, [view, view === "inbox" ? selected?.id : view === "contacts" ? contactOpen : view === "reports" ? reportsSection : view === "settings" ? settingsTab : null]);
+    showSections(addressBase.current, [view, view === "inbox" ? selected?.id : view === "contacts" ? contactOpen : view === "reports" ? reportsSection : view === "settings" ? settingsTab : null], window.location.search);
   }, [addressReady, view, selected?.id, contactOpen, reportsSection, settingsTab]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [offset, setOffset] = useState(0);
