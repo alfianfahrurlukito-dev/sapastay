@@ -1332,7 +1332,10 @@ class SocialOAuthState(Base):
     __tablename__ = "social_oauth_states"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # The actor of the flow: an agency user, or a portal user since the portal
+    # started connecting channels itself (0071 dropped the users.id FK — a
+    # portal session names a PortalUser row, not a User). Indexed, unbound.
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
     client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
     agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"))
     provider: Mapped[str] = mapped_column(String(30))

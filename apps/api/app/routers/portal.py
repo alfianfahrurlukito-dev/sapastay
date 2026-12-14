@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 from ..config import get_settings
 from ..database import get_db, new_session
-from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, LedgerEntry, Message, PortalUser, PushDevice, SocialChannel, Team, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
+from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, LedgerEntry, Message, PortalUser, PushDevice, SocialChannel, SocialOAuthState, Team, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
 from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CHANNELS_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, PROFILE_MANAGE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
 from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
@@ -75,6 +75,10 @@ from ..schemas import (
     PortalHotelProfile,
     ReactionRequest,
     SendMessageRequest,
+    WhatsAppChannelOut,
+    WhatsAppChannelUpdate,
+    WidgetChannelOut,
+    WidgetChannelUpdate,
     ConversationTeamUpdate,
     TeamOut,
     TeamUpsert,
@@ -1557,6 +1561,263 @@ def portal_channels(slug: str, client: Client = Depends(_portal_client), db: Ses
         out.append({"id": qr.id, "channel": "whatsapp", "status": qr.status, "label": qr.label,
                     "phone_number": qr.phone_number, "display_name": qr.display_name})
     return out
+
+
+# --- Channel management -------------------------------------------------------
+# The business connects its own channels from its portal: WhatsApp by QR,
+# WhatsApp Cloud API, Instagram, Messenger, Telegram and the web chat. Each
+# route hands the work to the agency's own handler with an actor scoped to
+# this client, so credentials, encryption, validation and webhook wiring
+# stay in one place. The client is always the session's — no route below
+# accepts one — and every channel reference is checked against it first,
+# because those handlers scope their queries by agency and one agency
+# serves several clients.
+
+
+def _channel_actor(client: Client, user: PortalUser | None) -> SimpleNamespace:
+    """The agency-side user a channel handler acts as.
+
+    Those handlers read ``agency_id`` to scope their queries and ``id`` to
+    record who started a connection. A portal session names a PortalUser,
+    not a User row, so this shim carries the session's person (the client
+    itself on a session that predates portal users) beside the agency of
+    the session's client.
+    """
+    return SimpleNamespace(id=user.id if user else client.id, agency_id=client.agency_id)
+
+
+def _channel_ref(db: Session, client: Client, model, ref: uuid.UUID) -> uuid.UUID:
+    """``ref`` when it names one of this client's channels, else 404.
+
+    The agency handlers match on agency only, so a portal narrows every
+    reference to its own client here.
+    """
+    if not db.scalar(select(model.id).where(model.id == ref, model.client_id == client.id)):
+        raise HTTPException(status_code=404, detail="Channel not found")
+    return ref
+
+
+# What each kind can be asked to do, and which table its channel ids are in.
+CHANNEL_ACTIONS: dict[str, tuple[str, ...]] = {
+    "whatsapp": ("connect", "disconnect"),
+    "whatsapp-cloud": ("connect", "disconnect", "refresh"),
+    "instagram": ("connect", "disconnect", "import-history"),
+    "messenger": ("connect", "disconnect", "import-history"),
+    "telegram": ("connect", "disconnect"),
+}
+CHANNEL_MODELS = {
+    "whatsapp": WhatsAppChannel,
+    "whatsapp-cloud": WhatsAppCloudChannel,
+    "instagram": SocialChannel,
+    "messenger": SocialChannel,
+    "telegram": SocialChannel,
+}
+
+
+@router.get("/{slug}/channels/social/config", dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_social_config(slug: str, client: Client = Depends(_portal_client), user: PortalUser | None = Depends(_portal_user)):
+    """Which Meta channels can be authorized here, and with which application."""
+    return social_routes.configuration(_channel_actor(client, user))
+
+
+@router.get("/{slug}/channels/webchat", response_model=WidgetChannelOut, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_webchat(slug: str, client: Client = Depends(_portal_client), user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """The business's web chat widget; 404 until it is created."""
+    return webchat_routes.get_channel(client.id, db=db, user=_channel_actor(client, user))
+
+
+@router.put("/{slug}/channels/webchat", response_model=WidgetChannelOut, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_configure_webchat(slug: str, payload: WidgetChannelUpdate, client: Client = Depends(_portal_client),
+                             user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Create or update the web chat. Its public id never changes, so a
+    snippet embedded on the hotel's site survives every edit."""
+    return webchat_routes.configure_channel(client.id, payload, db=db, user=_channel_actor(client, user))
+
+
+@router.get("/{slug}/channels/whatsapp", response_model=list[WhatsAppChannelOut], dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_whatsapp_lines(slug: str, client: Client = Depends(_portal_client), user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Every WhatsApp QR line of the business, oldest first."""
+    return whatsapp_routes.list_channels(client.id, db=db, user=_channel_actor(client, user))
+
+
+@router.post("/{slug}/channels/whatsapp", response_model=WhatsAppChannelOut, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_add_whatsapp_line(slug: str, payload: WhatsAppChannelUpdate, client: Client = Depends(_portal_client),
+                             user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Add a line; it is linked afterwards by scanning its QR."""
+    return whatsapp_routes.create_channel(client.id, payload, db=db, user=_channel_actor(client, user))
+
+
+@router.put("/{slug}/channels/whatsapp/{ref}", response_model=WhatsAppChannelOut, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_update_whatsapp_line(slug: str, ref: uuid.UUID, payload: WhatsAppChannelUpdate, client: Client = Depends(_portal_client),
+                                user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Change a line's agent or name."""
+    return whatsapp_routes.configure_channel(_channel_ref(db, client, WhatsAppChannel, ref), payload,
+                                             db=db, user=_channel_actor(client, user))
+
+
+@router.get("/{slug}/channels/whatsapp-cloud", response_model=list[WhatsAppCloudChannelOut], dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_whatsapp_cloud_numbers(slug: str, client: Client = Depends(_portal_client), user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Every WhatsApp API number of the business, oldest first."""
+    return whatsapp_cloud_routes.list_channels(client.id, db=db, user=_channel_actor(client, user))
+
+
+@router.post("/{slug}/channels/whatsapp-cloud", response_model=WhatsAppCloudChannelOut, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_add_whatsapp_cloud_number(slug: str, payload: WhatsAppCloudChannelUpdate, client: Client = Depends(_portal_client),
+                                     user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Add a WhatsApp API number with its Meta credentials."""
+    return whatsapp_cloud_routes.create_channel(client.id, payload, db=db, user=_channel_actor(client, user))
+
+
+@router.put("/{slug}/channels/whatsapp-cloud/{ref}", response_model=WhatsAppCloudChannelOut, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_update_whatsapp_cloud_number(slug: str, ref: uuid.UUID, payload: WhatsAppCloudChannelUpdate, client: Client = Depends(_portal_client),
+                                        user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Save a number's agent, name and credentials."""
+    return whatsapp_cloud_routes.configure_channel(_channel_ref(db, client, WhatsAppCloudChannel, ref), payload,
+                                                   db=db, user=_channel_actor(client, user))
+
+
+@router.get("/{slug}/channels/telegram", response_model=list[TelegramChannelOut], dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_telegram_bots(slug: str, client: Client = Depends(_portal_client), user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Every Telegram bot connected to the business, oldest first."""
+    return telegram_routes.list_channels(client.id, db=db, user=_channel_actor(client, user))
+
+
+@router.post("/{slug}/channels/telegram", response_model=TelegramChannelOut, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+async def portal_connect_telegram_bot(slug: str, payload: TelegramChannelCreate, client: Client = Depends(_portal_client),
+                                      user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Connect a bot with the token @BotFather issued for it."""
+    return await telegram_routes.connect_channel(client.id, payload, db=db, user=_channel_actor(client, user))
+
+
+@router.patch("/{slug}/channels/telegram/{ref}", response_model=TelegramChannelOut, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+async def portal_update_telegram_bot(slug: str, ref: uuid.UUID, payload: TelegramChannelUpdate, client: Client = Depends(_portal_client),
+                                     user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Change a bot's agent or name, or replace its token."""
+    return await telegram_routes.update_channel(_channel_ref(db, client, SocialChannel, ref), payload,
+                                                db=db, user=_channel_actor(client, user))
+
+
+@router.get("/{slug}/channels/{provider}", response_model=list[SocialChannelOut], dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_social_accounts(slug: str, provider: str, client: Client = Depends(_portal_client),
+                           user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Every Instagram or Messenger account of the business, oldest first.
+
+    The other kinds have their own routes above; an unknown one is 404
+    rather than an empty list.
+    """
+    if provider not in ("instagram", "messenger"):
+        raise HTTPException(status_code=404, detail="Unknown channel kind")
+    return social_routes.list_channels(provider, client.id, db=db, user=_channel_actor(client, user))
+
+
+@router.post("/{slug}/channels/{provider}/oauth/start", dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_oauth_start(slug: str, provider: str, payload: SocialOAuthStart, client: Client = Depends(_portal_client),
+                       user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Send the browser to Meta to authorize an account.
+
+    Whatever the page sent, the state binds this portal's client and comes
+    back to this portal's channels tab — the only screen that can finish it.
+    """
+    bound = payload.model_copy(update={"client_id": client.id, "next_path": f"/portal/{slug}/settings/channels"})
+    return social_routes.start_oauth(provider, bound, db=db, user=_channel_actor(client, user))
+
+
+@router.get("/{slug}/channels/{provider}/oauth/pending", dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_oauth_pending(slug: str, provider: str, client: Client = Depends(_portal_client),
+                         user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """The accounts Meta authorized but not yet chosen, if any."""
+    return social_routes.pending_oauth(provider, client.id, db=db, user=_channel_actor(client, user))
+
+
+@router.post("/{slug}/channels/{provider}/oauth/complete", response_model=SocialChannelOut,
+             dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+async def portal_oauth_complete(slug: str, provider: str, payload: SocialOAuthComplete, client: Client = Depends(_portal_client),
+                                user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Connect the account the person chose from what Meta authorized."""
+    setup = db.scalar(select(SocialOAuthState.id).where(
+        SocialOAuthState.id == payload.setup_id, SocialOAuthState.client_id == client.id))
+    if not setup:
+        raise HTTPException(status_code=404, detail="This connection request is invalid or expired")
+    return await social_routes.complete_oauth(provider, payload, db=db, user=_channel_actor(client, user))
+
+
+@router.get("/{slug}/channels/{kind}/{ref}/import-history", dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_history_import_status(slug: str, kind: str, ref: uuid.UUID, client: Client = Depends(_portal_client),
+                                 user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """The state of the last history import requested for one account."""
+    if kind not in ("instagram", "messenger"):
+        raise HTTPException(status_code=404, detail="Unknown channel kind")
+    _channel_ref(db, client, SocialChannel, ref)
+    return social_routes.history_import_status(kind, ref, db=db, user=_channel_actor(client, user))
+
+
+@router.post("/{slug}/channels/{kind}/{ref}/{action}", dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+async def portal_channel_action(slug: str, kind: str, ref: uuid.UUID, action: str, client: Client = Depends(_portal_client),
+                                user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Connect, disconnect, refresh or start a history import on one channel."""
+    if action not in CHANNEL_ACTIONS.get(kind, ()):
+        raise HTTPException(status_code=404, detail="Unknown channel action")
+    _channel_ref(db, client, CHANNEL_MODELS[kind], ref)
+    actor = _channel_actor(client, user)
+    if kind == "whatsapp":
+        if action == "connect":
+            return await whatsapp_routes.connect_channel(ref, db=db, user=actor)
+        return await whatsapp_routes.disconnect_channel(ref, db=db, user=actor)
+    if kind == "whatsapp-cloud":
+        if action == "connect":
+            return await whatsapp_cloud_routes.connect_channel(ref, db=db, user=actor)
+        if action == "refresh":
+            return await whatsapp_cloud_routes.refresh_channel(ref, db=db, user=actor)
+        return whatsapp_cloud_routes.disconnect_channel(ref, db=db, user=actor)
+    if kind == "telegram":
+        if action == "connect":
+            return await telegram_routes.reconnect_channel(ref, db=db, user=actor)
+        return await telegram_routes.disconnect_channel(ref, db=db, user=actor)
+    if action == "connect":
+        return await social_routes.connect_channel(kind, ref, db=db, user=actor)
+    if action == "disconnect":
+        return await social_routes.disconnect_channel(kind, ref, db=db, user=actor)
+    return social_routes.import_history(kind, ref, db=db, user=actor)
+
+
+@router.put("/{slug}/channels/{provider}/{ref}", response_model=SocialChannelOut, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+async def portal_configure_social_account(slug: str, provider: str, ref: uuid.UUID, payload: SocialChannelUpdate,
+                                          client: Client = Depends(_portal_client), user: PortalUser | None = Depends(_portal_user),
+                                          db: Session = Depends(get_db)):
+    """Connect an account with credentials the hotel holds, or update one.
+
+    ``ref`` is the account's channel — or this client's own id, which adds
+    one; another client's channel is refused by the guard below.
+    """
+    if ref != client.id:
+        _channel_ref(db, client, SocialChannel, ref)
+    return await social_routes.configure_channel(provider, ref, payload, db=db, user=_channel_actor(client, user))
+
+
+@router.patch("/{slug}/channels/{provider}/{ref}", response_model=SocialChannelOut, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+def portal_rename_social_account(slug: str, provider: str, ref: uuid.UUID, payload: SocialChannelRename,
+                                 client: Client = Depends(_portal_client), user: PortalUser | None = Depends(_portal_user),
+                                 db: Session = Depends(get_db)):
+    """Change an account's agent or name without touching its authorization."""
+    _channel_ref(db, client, SocialChannel, ref)
+    return social_routes.rename_channel(provider, ref, payload, db=db, user=_channel_actor(client, user))
+
+
+@router.delete("/{slug}/channels/{kind}/{ref}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_permission(CHANNELS_MANAGE))])
+async def portal_remove_channel(slug: str, kind: str, ref: uuid.UUID, client: Client = Depends(_portal_client),
+                                user: PortalUser | None = Depends(_portal_user), db: Session = Depends(get_db)):
+    """Remove a line or a number. Its conversations stay as history."""
+    actor = _channel_actor(client, user)
+    if kind == "whatsapp":
+        _channel_ref(db, client, WhatsAppChannel, ref)
+        return await whatsapp_routes.remove_channel(ref, db=db, user=actor)
+    if kind == "whatsapp-cloud":
+        _channel_ref(db, client, WhatsAppCloudChannel, ref)
+        return whatsapp_cloud_routes.remove_channel(ref, db=db, user=actor)
+    raise HTTPException(status_code=404, detail="This channel is closed from its own screen")
 
 
 @router.get("/{slug}/templates", response_model=list[TemplateOut])
