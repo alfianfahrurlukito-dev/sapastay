@@ -67,6 +67,10 @@ async def _process(db, channel, message: inbound_service.InboundMessage):
 def test_burst_is_answered_with_a_single_reply(authenticated_client: TestClient, monkeypatch):
     _setup_channel(authenticated_client)
     monkeypatch.setattr(inbound_service, "reply_delay_seconds", lambda agent: 0.15)
+    # The read receipt is a best-effort gesture, not what this test asserts, and
+    # a refused bridge connection can take seconds to fail on some machines —
+    # long enough to blow past the quiet window below.
+    monkeypatch.setattr(inbound_service, "_signal_read_and_typing", AsyncMock())
     completion = AsyncMock(return_value=Completion(text="One combined answer"))
     monkeypatch.setattr(inbound_service, "run_completion", completion)
     send = AsyncMock(return_value="wamid-out-1")

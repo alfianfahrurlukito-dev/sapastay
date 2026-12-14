@@ -54,7 +54,11 @@ def test_download_does_not_materialize_message_history(authenticated_client, por
 @pytest.mark.parametrize("downloads,pool_size", [(8, 2), (64, 10)])
 def test_slow_downloads_release_pool_before_sending(authenticated_client, portal, downloads, pool_size):
     path, headers, _ = _download(authenticated_client, portal)
-    engine = create_engine(os.environ["DATABASE_URL"], pool_size=pool_size, max_overflow=0, pool_timeout=1)
+    # A generous pool timeout: the invariant under test is that a stalled
+    # reader holds no connection (checkedout() below), and a leak trips that
+    # immediately. A tight timeout would instead mistake a slow database —
+    # legitimate checkouts queueing behind each other — for a leak.
+    engine = create_engine(os.environ["DATABASE_URL"], pool_size=pool_size, max_overflow=0, pool_timeout=30)
     sessions = sessionmaker(bind=engine)
 
     def download_db():

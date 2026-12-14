@@ -515,11 +515,11 @@ def _portal_billing_setup(client):
     # First person becomes the admin; the second stays an agent.
     client.post(
         f"/api/clients/{customer['id']}/portal-users",
-        json={"name": "Ana Owner", "email": "ana@portal-billing.test", "password": "secure-portal"},
+        json={"name": "Ana Owner", "email": "ana@portal-billing.example.com", "password": "secure-portal"},
     )
     client.post(
         f"/api/clients/{customer['id']}/portal-users",
-        json={"name": "Pablo Staff", "email": "pablo@portal-billing.test", "password": "secure-portal"},
+        json={"name": "Pablo Staff", "email": "pablo@portal-billing.example.com", "password": "secure-portal"},
     )
     client.patch(f"/api/clients/{customer['id']}/portal", json={"portal_enabled": True})
     return customer
@@ -531,13 +531,13 @@ def test_portal_billing_admin_can_view_and_agent_cannot(authenticated_client, bi
 
     authenticated_client.post(
         f"/api/portal/{slug}/login",
-        json={"email": "pablo@portal-billing.test", "password": "secure-portal"},
+        json={"email": "pablo@portal-billing.example.com", "password": "secure-portal"},
     )
     assert authenticated_client.get(f"/api/portal/{slug}/billing").status_code == 403
 
     authenticated_client.post(
         f"/api/portal/{slug}/login",
-        json={"email": "ana@portal-billing.test", "password": "secure-portal"},
+        json={"email": "ana@portal-billing.example.com", "password": "secure-portal"},
     )
     response = authenticated_client.get(f"/api/portal/{slug}/billing")
     assert response.status_code == 200
@@ -596,7 +596,7 @@ def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authent
 
     authenticated_client.post(
         f"/api/portal/{slug}/login",
-        json={"email": "pablo@portal-billing.test", "password": "secure-portal"},
+        json={"email": "pablo@portal-billing.example.com", "password": "secure-portal"},
     )
     refused = authenticated_client.post(
         f"/api/portal/{slug}/billing/invoices", json={"kind": "topup", "amount_idr": 50_000}
@@ -606,7 +606,7 @@ def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authent
 
     authenticated_client.post(
         f"/api/portal/{slug}/login",
-        json={"email": "ana@portal-billing.test", "password": "secure-portal"},
+        json={"email": "ana@portal-billing.example.com", "password": "secure-portal"},
     )
     response = authenticated_client.post(
         f"/api/portal/{slug}/billing/invoices",
@@ -616,7 +616,8 @@ def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authent
     body = response.json()
     assert body["payment_url"] == "https://pay.example.test/x"
     assert body["order_id"] == "ol-portal-test"
-    assert calls["client_id"] == customer["id"]
+    # `client.id` is a UUID; the response id came back as a string.
+    assert str(calls["client_id"]) == customer["id"]
     assert calls["kind"] == "subscription"
     assert calls["tier"] == "essential"
     assert calls["amount_idr"] == get_settings().billing_essential_price_idr

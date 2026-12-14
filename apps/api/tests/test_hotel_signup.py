@@ -10,7 +10,7 @@ def _signup(client: TestClient, **overrides):
     payload = {
         "business_name": "Villa Baru Bali",
         "name": "Made Wirawan",
-        "email": "made@villabaru.test",
+        "email": "made@villabaru.example.com",
         "password": "secure-portal",
     }
     payload.update(overrides)
@@ -27,7 +27,7 @@ def test_hotel_signup_creates_client_admin_and_signs_in(authenticated_client: Te
     me = authenticated_client.get(f"/api/portal/{body['portal_slug']}/me")
     assert me.status_code == 200
     assert me.json()["role"] == "admin"
-    assert me.json()["user_email"] == "made@villabaru.test"
+    assert me.json()["user_email"] == "made@villabaru.example.com"
 
     # The new admin lands on billing with the manage permission already held,
     # on the free trial: no wallet money yet, but the trial's AI credit.
@@ -63,12 +63,12 @@ def test_hotel_signup_rejects_a_short_password(authenticated_client: TestClient)
 
 
 def test_portal_by_email_finds_the_signup_portal(authenticated_client: TestClient):
-    created = _signup(authenticated_client, email="finder@villabaru.test")
+    created = _signup(authenticated_client, email="finder@villabaru.example.com")
     assert created.status_code == 200
     slug = created.json()["portal_slug"]
 
     found = authenticated_client.get(
-        "/api/signup/portal-by-email", params={"email": "Finder@VillaBaru.test"}
+        "/api/signup/portal-by-email", params={"email": "Finder@Villabaru.example.com"}
     )
     assert found.status_code == 200
     assert found.json()["portals"] == [
@@ -76,7 +76,7 @@ def test_portal_by_email_finds_the_signup_portal(authenticated_client: TestClien
     ]
 
     missing = authenticated_client.get(
-        "/api/signup/portal-by-email", params={"email": "nobody@villabaru.test"}
+        "/api/signup/portal-by-email", params={"email": "nobody@villabaru.example.com"}
     )
     assert missing.status_code == 200
     assert missing.json()["portals"] == []
@@ -84,7 +84,7 @@ def test_portal_by_email_finds_the_signup_portal(authenticated_client: TestClien
 
 def test_wildcard_subdomain_resolves_to_the_enabled_portal(authenticated_client: TestClient, monkeypatch):
     monkeypatch.setattr(get_settings(), "portal_wildcard_base_domain", "sapastay.ai.id")
-    created = _signup(authenticated_client, business_name="Villa Wildcard Bali", email="wild@villabaru.test")
+    created = _signup(authenticated_client, business_name="Villa Wildcard Bali", email="wild@villabaru.example.com")
     assert created.status_code == 200
     slug = created.json()["portal_slug"]
 
@@ -112,7 +112,7 @@ def test_signup_redirects_to_the_wildcard_subdomain_when_configured(authenticate
     created = _signup(
         authenticated_client,
         business_name="Villa Subdomain Bali",
-        email="sub@villabaru.test",
+        email="sub@villabaru.example.com",
     )
     assert created.status_code == 200
     slug = created.json()["portal_slug"]

@@ -19,7 +19,9 @@ def test_only_database_module_calls_the_sessionmaker():
     for path in APP.rglob("*.py"):
         if path.name == "database.py":
             continue  # where the sessionmaker lives and is legitimately called
-        for number, line in enumerate(path.read_text().splitlines(), start=1):
+        # utf-8: the sources are utf-8 everywhere, and on Windows the locale
+        # encoding (cp1252) dies on the first non-ascii character in them.
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             if re.search(r"\bSessionLocal\s*\(", line):
                 offenders.append(f"{path.relative_to(APP.parent)}:{number}")
 
