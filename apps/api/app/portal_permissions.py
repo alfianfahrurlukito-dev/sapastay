@@ -32,6 +32,9 @@ REPORTS_VIEW = "reports.view"
 BILLING_MANAGE = "billing.manage"
 # Edit the hotel profile (rooms, facilities, maps, OTA links) the agent reads.
 PROFILE_MANAGE = "profile.manage"
+# Connect or disconnect the client's messaging channels (WhatsApp API / QR,
+# Instagram, Messenger, web chat, Telegram) from the portal.
+CHANNELS_MANAGE = "channels.manage"
 
 PERMISSIONS: tuple[str, ...] = (
     INBOX_DELETE,
@@ -43,6 +46,7 @@ PERMISSIONS: tuple[str, ...] = (
     REPORTS_VIEW,
     BILLING_MANAGE,
     PROFILE_MANAGE,
+    CHANNELS_MANAGE,
 )
 
 ROLES: dict[str, frozenset[str]] = {

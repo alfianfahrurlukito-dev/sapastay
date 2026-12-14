@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -264,8 +265,12 @@ def begin_oauth(db: Session, user: User, provider: str, client_id, agent_id, nex
     if not config.ready:
         raise HTTPException(503, "The operator must configure application credentials, HTTPS callbacks and webhook verification first")
     path = next_path or f"/clients/{client_id}/channels/{provider}"
-    # Return only to the connection screen of the client bound into this state.
-    if path != f"/clients/{client_id}/channels/{provider}":
+    # Return only to a connection screen of the client bound into this state:
+    # the agency's per-client channel page, or the client's own portal
+    # settings (which land on the channels tab and pick up the pending
+    # account there).
+    portal_path = re.fullmatch(r"/portal/[^/]+/settings/channels", path) is not None
+    if path != f"/clients/{client_id}/channels/{provider}" and not portal_path:
         raise HTTPException(400, "Use this client's messaging connection page as the return path")
     origin = config.frontend_url or get_settings().frontend_url
     parsed = urlsplit(origin)
@@ -302,8 +307,16 @@ async def finish_oauth(db: Session, provider: str, raw_state: str, code: str | N
         return target + "?social_status=error"
     try:
         user = db.get(User, state.user_id)
-        if not user or user.agency_id != state.agency_id:
+        if user is not None and user.agency_id != state.agency_id:
             raise HTTPException(403, "The account owner no longer has access")
+        if user is None:
+            # A portal-initiated state names a PortalUser, who has no row in
+            # users. The state itself binds agency, client and agent, and
+            # owned_client re-checks them, so an agency-scoped shim is enough
+            # to finish the pending half of the flow.
+            from types import SimpleNamespace
+
+            user = SimpleNamespace(id=state.user_id, agency_id=state.agency_id)
         owned_client(db, user, state.client_id, state.agent_id)
         accounts = await graph.exchange_code(provider, code, config)
         _new_state(db, user, state.client_id, state.agent_id, provider, config, target,

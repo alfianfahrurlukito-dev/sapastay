@@ -14,11 +14,12 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
+from types import SimpleNamespace
 
 from ..config import get_settings
 from ..database import get_db, new_session
-from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, LedgerEntry, Message, PortalUser, PushDevice, Team, WhatsAppChannel, WhatsAppCloudChannel, now_utc
-from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, PROFILE_MANAGE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
+from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, LedgerEntry, Message, PortalUser, PushDevice, SocialChannel, Team, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
+from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CHANNELS_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, PROFILE_MANAGE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
 from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
@@ -109,8 +110,16 @@ from ..services.summary import SummaryUnavailable, summarize, summary_out
 from ..services.notifications import notify_assigned
 from ..services.attachments import attachment_response, conversation_attachment, logo_response
 from ..services.operator_media import store_operator_media_reply
-from ..services.whatsapp import deliver_reaction, resolve_quote, send_channel_message, signal_channel_read
+from ..services.whatsapp import bridge_command, deliver_reaction, resolve_quote, send_channel_message, signal_channel_read
 from ..services.social_policy import SOCIAL_PROVIDERS
+from ..services import social_connections
+from ..schemas_social import SocialChannelOut, SocialChannelRename, SocialChannelUpdate, SocialOAuthComplete, SocialOAuthStart, TelegramChannelCreate, TelegramChannelOut, TelegramChannelUpdate
+from ..schemas_whatsapp_cloud import WhatsAppCloudChannelOut, WhatsAppCloudChannelUpdate
+from . import social as social_routes
+from . import telegram as telegram_routes
+from . import webchat as webchat_routes
+from . import whatsapp as whatsapp_routes
+from . import whatsapp_cloud as whatsapp_cloud_routes
 
 
 # Playground conversations are rehearsals by the agency: stored, but never
