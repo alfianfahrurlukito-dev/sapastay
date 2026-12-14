@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, MessageSquareText, Tag, Users, Wallet } from "lucide-react";
+import { FileText, Info, MessageSquareText, Tag, Users, Wallet } from "lucide-react";
 import { SectionTabs, type SectionTab } from "@/components/section-tabs";
 import { useT } from "@/lib/i18n";
 import { BillingView } from "./billing";
 import { CannedRepliesView } from "./canned";
+import { ProfileView } from "./profile";
 import { TagsView } from "./tags";
 import { TeamsView } from "./teams";
 import { TemplatesView } from "./templates";
 
-type Tab = "teams" | "tags" | "canned" | "templates" | "billing";
-const MANAGES: Record<Tab, string> = { teams: "teams.manage", tags: "tags.manage", canned: "canned.manage", templates: "templates.manage", billing: "billing.manage" };
+type Tab = "teams" | "tags" | "canned" | "templates" | "billing" | "profile";
+const MANAGES: Record<Tab, string> = { teams: "teams.manage", tags: "tags.manage", canned: "canned.manage", templates: "templates.manage", billing: "billing.manage", profile: "profile.manage" };
 
 /** Whether the person can manage anything here. Someone who cannot has no
  * Settings on a desktop: their own preferences live in the account menu. */
@@ -24,12 +25,14 @@ export function hasSettingsTabs(can: (key: string) => boolean): boolean {
 export function SettingsView({ slug, templatesSupported, can, tab: initialTab, onTab }: { slug: string; templatesSupported: boolean; can: (key: string) => boolean; tab?: string; onTab?: (tab: Tab) => void }) {
   const t = useT();
   const allowed = (Object.keys(MANAGES) as Tab[]).filter((key) => can(MANAGES[key]));
-  const [tab, setTabState] = useState<Tab | undefined>(allowed.includes(initialTab as Tab) ? initialTab as Tab : allowed[0]);
-  const setTab = (next: Tab) => { setTabState(next); onTab?.(next); };
+  const [currentTab, setCurrentTab] = useState<Tab | undefined>(allowed.includes(initialTab as Tab) ? initialTab as Tab : allowed[0]);
   const base = `/portal/${slug}`;
+
+  const setTab = (next: Tab) => { setCurrentTab(next); onTab?.(next); };
   // SectionTabs keeps the strip on a desktop and pages through it on a phone.
-  if (!tab) return null;
+  if (!currentTab) return null;
   const tabs: SectionTab<Tab>[] = [
+    ...(can("profile.manage") ? [{ id: "profile" as const, label: t("portal.settings.profile.title"), icon: Info }] : []),
     ...(can("teams.manage") ? [{ id: "teams" as const, label: t("portal.inbox.nav.teams"), icon: Users }] : []),
     ...(can("tags.manage") ? [{ id: "tags" as const, label: t("portal.contacts.tags.manageTitle"), icon: Tag }] : []),
     ...(can("canned.manage") ? [{ id: "canned" as const, label: t("portal.canned.manageTitle"), icon: MessageSquareText }] : []),
@@ -37,11 +40,12 @@ export function SettingsView({ slug, templatesSupported, can, tab: initialTab, o
     ...(can("billing.manage") ? [{ id: "billing" as const, label: t("portal.billing.nav"), icon: Wallet }] : []),
   ];
   return <div className="portal-settings">
-    <SectionTabs<Tab> tabs={tabs} value={tab} onChange={setTab} />
-    {tab === "teams" && can("teams.manage") && <TeamsView base={base} canManage />}
-    {tab === "tags" && can("tags.manage") && <TagsView base={`${base}/tags`} canManage />}
-    {tab === "canned" && can("canned.manage") && <CannedRepliesView slug={slug} canManage />}
-    {tab === "templates" && can("templates.manage") && <section className="form-section"><div className="section-copy"><h2>{t("portal.inbox.nav.templates")}</h2><p>{t("portal.settings.templatesCopy")}</p></div><div className="form-fields"><TemplatesView base={base} supported={templatesSupported} canManage /></div></section>}
-    {tab === "billing" && can("billing.manage") && <BillingView slug={slug} />}
+    <SectionTabs<Tab> tabs={tabs} value={currentTab} onChange={setTab} />
+    {currentTab === "profile" && can("profile.manage") && <ProfileView slug={slug} canManage={can("profile.manage")} />}
+    {currentTab === "teams" && can("teams.manage") && <TeamsView base={base} canManage />}
+    {currentTab === "tags" && can("tags.manage") && <TagsView base={`${base}/tags`} canManage />}
+    {currentTab === "canned" && can("canned.manage") && <CannedRepliesView slug={slug} canManage />}
+    {currentTab === "templates" && can("templates.manage") && <section className="form-section"><div className="section-copy"><h2>{t("portal.inbox.nav.templates")}</h2><p>{t("portal.settings.templatesCopy")}</p></div><div className="form-fields"><TemplatesView base={base} supported={templatesSupported} canManage /></div></section>}
+    {currentTab === "billing" && can("billing.manage") && <BillingView slug={slug} />}
   </div>;
 }

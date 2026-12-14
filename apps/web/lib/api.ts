@@ -63,3 +63,34 @@ export function messageFrom(error: unknown): string {
 export function apiUrl(path: string): string {
   return `${API_URL}/api${path}`;
 }
+
+export type HotelProfile = {
+  name: string;
+  property_type: string;
+  address: string;
+  description: string;
+  check_in_time: string;
+  check_out_time: string;
+  room_count: number;
+  room_category: string;
+  facilities: string[];
+  has_parking: boolean;
+  google_maps_url: string | null;
+  ota_links: {
+    traveloka?: string;
+    tiket?: string;
+    agoda?: string;
+    booking?: string;
+  };
+};
+
+export async function fetchProfile(slug: string): Promise<HotelProfile> {
+  return api(`/portal/${slug}/profile`);
+}
+
+export async function updateProfile(slug: string, data: HotelProfile): Promise<void> {
+  await api(`/portal/${slug}/profile`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}

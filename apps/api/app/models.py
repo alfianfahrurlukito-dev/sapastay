@@ -101,6 +101,20 @@ class Client(Base):
     # When the one-time PMS setup fee was paid (informational; the fee itself
     # is journaled in the ledger like any other invoice payment).
     pms_setup_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Hotel/villa profile data for the agent's system prompt. property_type is
+    # the kind of lodging (Hotel, Villa, Guesthouse...), separate from the
+    # industry catalog the agency picks.
+    property_type: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    address: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    check_in_time: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    check_out_time: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    room_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    room_category: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    facilities: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    has_parking: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    google_maps_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    ota_links: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 

@@ -3,6 +3,9 @@
 const en = {
   common: {
     save: "Save",
+    saved: "Saved",
+    yes: "Yes",
+    no: "No",
     generatePassword: "Generate password",
     copyPassword: "Copy password",
     copied: "Copied",
@@ -182,6 +185,9 @@ const en = {
 const es: typeof en = {
   common: {
     save: "Guardar",
+    saved: "Guardado",
+    yes: "Sí",
+    no: "No",
     generatePassword: "Generar contraseña",
     copyPassword: "Copiar contraseña",
     copied: "Copiada",

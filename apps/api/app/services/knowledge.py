@@ -248,6 +248,21 @@ _PROMPT_TEXT = {
         "products": "Productos y servicios",
         "audience": "Público objetivo",
         "policies": "Información y políticas clave",
+        "property": "La propiedad",
+        "property_type": "Tipo de propiedad",
+        "property_address": "Dirección",
+        "property_description": "Descripción",
+        "property_checkin": "Check-in",
+        "property_checkout": "Check-out",
+        "property_rooms": "Número de habitaciones",
+        "property_room_categories": "Categorías de habitaciones",
+        "property_facilities": "Instalaciones",
+        "property_parking": "Estacionamiento",
+        "property_parking_yes": "Disponible",
+        "property_parking_no": "No disponible",
+        "property_maps": "Ubicación en Google Maps",
+        "property_ota": "Reserva en línea (OTA)",
+        "property_ota_rule": "Puedes compartir estos enlaces cuando el cliente pregunte cómo reservar o dónde está la propiedad. Usa solo lo que aparece aquí.",
         "rules": "Reglas",
         "base_donts": (
             "- Nunca inventes ni supongas datos: responde solo con la información de este contexto y, si algo no está aquí, dilo con naturalidad y ofrece pasar con una persona.\n"
@@ -293,6 +308,21 @@ _PROMPT_TEXT = {
         "products": "Products and services",
         "audience": "Target audience",
         "policies": "Key info and policies",
+        "property": "The property",
+        "property_type": "Property type",
+        "property_address": "Address",
+        "property_description": "Description",
+        "property_checkin": "Check-in",
+        "property_checkout": "Check-out",
+        "property_rooms": "Number of rooms",
+        "property_room_categories": "Room categories",
+        "property_facilities": "Facilities",
+        "property_parking": "Parking",
+        "property_parking_yes": "Available",
+        "property_parking_no": "Not available",
+        "property_maps": "Location on Google Maps",
+        "property_ota": "Book online (OTA)",
+        "property_ota_rule": "You may share these links when the customer asks how to book or where the property is. Use only what is listed here.",
         "rules": "Rules",
         "base_donts": (
             "- Never invent or assume facts: answer only with the information in this context and, if something is not here, say so naturally and offer to hand over to a person.\n"
@@ -425,6 +455,49 @@ def contact_context(conversation, lang: str | None = None, definitions: dict | N
     return _section(text["contact"], "\n".join(lines) + "\n\n" + text["contact_rule"])
 
 
+def _property_lines(client, text: dict) -> list[str]:
+    """The hotel/villa profile as bullet lines, skipping what is empty.
+
+    These are the fields the business fills in its portal Profile tab; they
+    describe the place itself (rooms, facilities, how to book), not the agent.
+    """
+    lines: list[str] = []
+    if (client.property_type or "").strip():
+        lines.append(f"- **{text['property_type']}:** {client.property_type.strip()}")
+    if (client.address or "").strip():
+        lines.append(f"- **{text['property_address']}:** {client.address.strip()}")
+    if (client.description or "").strip():
+        lines.append(f"- **{text['property_description']}:** {client.description.strip()}")
+    if (client.check_in_time or "").strip():
+        lines.append(f"- **{text['property_checkin']}:** {client.check_in_time.strip()}")
+    if (client.check_out_time or "").strip():
+        lines.append(f"- **{text['property_checkout']}:** {client.check_out_time.strip()}")
+    if client.room_count and client.room_count > 0:
+        lines.append(f"- **{text['property_rooms']}:** {client.room_count}")
+    if (client.room_category or "").strip():
+        lines.append(f"- **{text['property_room_categories']}:** {client.room_category.strip()}")
+    facilities = [f for f in (client.facilities or []) if str(f).strip()]
+    if facilities:
+        lines.append(f"- **{text['property_facilities']}:** {', '.join(str(f).strip() for f in facilities)}")
+    # Parking is only worth stating when the business says it has some; a
+    # missing answer is not the same as "no parking".
+    if client.has_parking:
+        lines.append(f"- **{text['property_parking']}:** {text['property_parking_yes']}")
+    if (client.google_maps_url or "").strip():
+        lines.append(f"- **{text['property_maps']}:** {client.google_maps_url.strip()}")
+    ota = client.ota_links or {}
+    ota_lines = []
+    labels = {"traveloka": "Traveloka", "tiket": "Tiket.com", "agoda": "Agoda", "booking": "Booking.com"}
+    for key, label in labels.items():
+        url = str(ota.get(key) or "").strip()
+        if url:
+            ota_lines.append(f"{label}: {url}")
+    if ota_lines:
+        lines.append(f"- **{text['property_ota']}:** " + " · ".join(ota_lines))
+        lines.append(f"- {text['property_ota_rule']}")
+    return lines
+
+
 def build_system_prompt(agent: Agent, knowledge_text: str, capture_text: str = "", *, with_time: bool = True) -> str:
     """Compose the system prompt as a markdown document.
 
@@ -476,6 +549,12 @@ def build_system_prompt(agent: Agent, knowledge_text: str, capture_text: str = "
     lines = [f"- **{label}:** {value.strip()}" for label, value in facts if value.strip()]
     if lines:
         parts.append(_section(text["business"], "\n".join(lines)))
+
+    # The hotel/villa profile the business fills in its portal. Short factual
+    # fields the agent can quote back (rooms, facilities, how to book).
+    profile = _property_lines(client, text)
+    if profile:
+        parts.append(_section(text["property"], "\n".join(profile)))
 
     # "Never" always travels: our base rules first, then whatever the operator added.
     rules = []

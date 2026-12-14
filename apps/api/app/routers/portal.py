@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from ..config import get_settings
 from ..database import get_db, new_session
 from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, LedgerEntry, Message, PortalUser, PushDevice, Team, WhatsAppChannel, WhatsAppCloudChannel, now_utc
-from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
+from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, PROFILE_MANAGE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
 from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
@@ -71,6 +71,7 @@ from ..schemas import (
     PortalPublicOut,
     PortalSessionOut,
     PortalAvailabilityUpdate,
+    PortalHotelProfile,
     ReactionRequest,
     SendMessageRequest,
     ConversationTeamUpdate,
@@ -474,6 +475,43 @@ def portal_create_billing_invoice(
         "amount_idr": amount,
         "kind": payload.kind,
     }
+
+
+@router.get("/{slug}/profile", dependencies=[Depends(require_permission(PROFILE_MANAGE))])
+def portal_profile(
+    slug: str,
+    client: Client = Depends(_portal_client),
+):
+    """The hotel's profile data for the agent's system prompt."""
+    return {
+        "name": client.name,
+        "property_type": client.property_type,
+        "address": client.address,
+        "description": client.description,
+        "check_in_time": client.check_in_time,
+        "check_out_time": client.check_out_time,
+        "room_count": client.room_count,
+        "room_category": client.room_category,
+        "facilities": client.facilities,
+        "has_parking": client.has_parking,
+        "google_maps_url": client.google_maps_url,
+        "ota_links": client.ota_links,
+    }
+
+
+@router.post("/{slug}/profile", dependencies=[Depends(require_permission(PROFILE_MANAGE))])
+def portal_update_profile(
+    slug: str,
+    payload: PortalHotelProfile,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    """Save the hotel profile the agent reads. Only the fields sent change."""
+    values = payload.model_dump(exclude_unset=True)
+    for key, value in values.items():
+        setattr(client, key, value)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/{slug}/members", response_model=list[PortalMemberOut])

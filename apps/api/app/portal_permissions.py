@@ -30,6 +30,8 @@ TEAMS_MANAGE = "teams.manage"
 REPORTS_VIEW = "reports.view"
 # See balances and pay for subscriptions, top-ups, and the PMS setup fee.
 BILLING_MANAGE = "billing.manage"
+# Edit the hotel profile (rooms, facilities, maps, OTA links) the agent reads.
+PROFILE_MANAGE = "profile.manage"
 
 PERMISSIONS: tuple[str, ...] = (
     INBOX_DELETE,
@@ -40,6 +42,7 @@ PERMISSIONS: tuple[str, ...] = (
     TEAMS_MANAGE,
     REPORTS_VIEW,
     BILLING_MANAGE,
+    PROFILE_MANAGE,
 )
 
 ROLES: dict[str, frozenset[str]] = {

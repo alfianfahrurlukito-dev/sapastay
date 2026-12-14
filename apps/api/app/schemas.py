@@ -102,6 +102,17 @@ class ClientUpdate(BaseModel):
     timezone: str | None = Field(default=None, max_length=64)
     billing_tier: str | None = Field(default=None, max_length=20)
     is_active: bool | None = None
+    property_type: str | None = Field(default=None, max_length=60)
+    address: str | None = Field(default=None, max_length=512)
+    description: str | None = Field(default=None, max_length=4000)
+    check_in_time: str | None = Field(default=None, max_length=10)
+    check_out_time: str | None = Field(default=None, max_length=10)
+    room_count: int | None = Field(default=None, ge=0)
+    room_category: str | None = Field(default=None, max_length=120)
+    facilities: list | None = Field(default=None)
+    has_parking: bool | None = None
+    google_maps_url: str | None = Field(default=None, max_length=512)
+    ota_links: dict | None = Field(default=None)
 
     @field_validator("timezone")
     @classmethod
@@ -124,6 +135,21 @@ class ClientPortalUpdate(BaseModel):
     portal_title: str | None = Field(default=None, max_length=180)
 
 
+class PortalHotelProfile(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=180)
+    property_type: str | None = Field(default=None, max_length=60)
+    address: str | None = Field(default=None, max_length=512)
+    description: str | None = Field(default=None, max_length=4000)
+    check_in_time: str | None = Field(default=None, max_length=10)
+    check_out_time: str | None = Field(default=None, max_length=10)
+    room_count: int | None = Field(default=None, ge=0)
+    room_category: str | None = Field(default=None, max_length=120)
+    facilities: list[str] | None = Field(default=None)
+    has_parking: bool | None = None
+    google_maps_url: str | None = Field(default=None, max_length=512)
+    ota_links: dict[str, str] | None = Field(default=None)
+
+
 class AgentSummary(ORMModel):
     id: uuid.UUID
     name: str
@@ -140,6 +166,17 @@ class ClientOut(ORMModel):
     timezone: str
     billing_tier: str = "complete"
     is_active: bool
+    property_type: str
+    address: str
+    description: str
+    check_in_time: str
+    check_out_time: str
+    room_count: int
+    room_category: str
+    facilities: list
+    has_parking: bool
+    google_maps_url: str | None
+    ota_links: dict
     portal_slug: str
     portal_enabled: bool
     portal_title: str
