@@ -84,6 +84,50 @@ def trial_days_left(client: Client, now=None) -> int:
     return max(0, math.ceil((ends_at - moment).total_seconds() / 86_400))
 
 
+# Why the AI stopped answering, in wording an operator can act on. The codes
+# are stable (the portal maps them to its own copy); anything unknown falls
+# back to the generic sentence.
+PAUSE_NOTICES = {
+    "trial_ended": "The free trial ended, so AI replies are paused. The hotel can pick a plan in its portal Billing tab.",
+    "subscription_ended": "The subscription expired, so AI replies are paused. The hotel can renew in its portal Billing tab.",
+    "credit_exhausted": "The AI credit and wallet are empty, so AI replies are paused. The hotel can top up in its portal Billing tab.",
+}
+
+
+def ai_access(client: Client, now: datetime | None = None) -> tuple[bool, str]:
+    """Whether this client's agents may answer, and why not when they may not.
+
+    Access comes from a running trial, a live paid period, or money left to
+    spend (AI credit or wallet top-up). Clients the agency runs by hand — no
+    trial and no paid period ever — keep answering: the gate exists to stop
+    self-service hotels that ran out of trial or credit, not to switch off
+    accounts billed outside this app. With billing disabled nothing is gated.
+    """
+    if not billing_configured():
+        return True, ""
+    moment = now or now_utc()
+    if trial_active(client, moment):
+        return True, ""
+    paid_until = _as_aware(client.subscription_expires_at)
+    if paid_until is not None and paid_until > moment:
+        return True, ""
+    credit, _ = effective_ai_credit(client, moment)
+    if (credit or 0) > 0 or (client.wallet_balance_idr or 0) > 0:
+        return True, ""
+    if client.trial_ends_at is None and client.subscription_expires_at is None:
+        return True, ""
+    if client.trial_ends_at is not None and paid_until is None:
+        return False, "trial_ended"
+    if paid_until is not None:
+        return False, "subscription_ended"
+    return False, "credit_exhausted"
+
+
+def pause_notice(reason: str) -> str:
+    """The operator-facing sentence for an ``ai_access`` reason."""
+    return PAUSE_NOTICES.get(reason, PAUSE_NOTICES["credit_exhausted"])
+
+
 def effective_ai_credit(client: Client, now=None) -> tuple[int, datetime | None]:
     """The client's spendable AI credit and its expiry, right now.
 

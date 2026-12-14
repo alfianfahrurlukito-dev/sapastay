@@ -287,6 +287,12 @@ async def _widget_ai_reply(db: Session, agent: Agent, conversation: Conversation
     credentials = resolve_agent_credentials(db, agent)
     if not agent.is_active or not credentials or not agent.model.strip():
         return None
+    from ..services import billing
+    allowed, _ = billing.ai_access(agent.client)
+    if not allowed:
+        # Nothing left to spend: the visitor's message is kept for a person,
+        # and the widget shows the case as waiting instead of inventing a reply.
+        return None
 
     knowledge = await retrieve_knowledge(db, agent, query)
     db.refresh(conversation)

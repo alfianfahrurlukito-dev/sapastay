@@ -18,6 +18,8 @@ type BillingSummary = {
   trial_ends_at: string | null;
   trial_active: boolean;
   trial_days_left: number;
+  ai_paused: boolean;
+  ai_pause_reason: string;
   pms_setup_paid_at: string | null;
   plans: {
     essential: PlanInfo;
@@ -112,6 +114,16 @@ export function BillingView({ slug }: { slug: string }) {
         </div>
         <div className="form-fields">
           {error && <Alert>{error}</Alert>}
+          {data.ai_paused && (
+            <Alert>
+              <strong>{t("portal.billing.aiPausedTitle")}</strong>{" "}
+              {data.ai_pause_reason === "trial_ended"
+                ? t("portal.billing.aiPausedTrial")
+                : data.ai_pause_reason === "subscription_ended"
+                ? t("portal.billing.aiPausedSubscription")
+                : t("portal.billing.aiPausedCredit")}
+            </Alert>
+          )}
           {data.trial_ends_at && (
             <div className={`trial-banner${data.trial_active ? "" : " ended"}`}>
               <strong>

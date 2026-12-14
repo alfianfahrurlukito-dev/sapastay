@@ -40,6 +40,7 @@ from sqlalchemy.orm import Session
 from ..models import Agent, AgentTool, Conversation, Message, now_utc
 from .ai import Completion, chat_completion
 from .availability import agent_available
+from .billing import ai_access
 from .capture import capture_context, field_definitions
 from .conversation_state import cancel_follow_up, exchanged_only, hours_shown, record_activity, resolve_without_a_person
 from .knowledge import build_system_prompt, contact_context, llm_turns
@@ -406,7 +407,7 @@ async def _run_closing_task(db: Session, conversation: Conversation, agent: Agen
         return
     specs = build_tool_specs(closing_tools(db, agent))
     credentials = resolve_agent_credentials(db, agent)
-    if not specs or not credentials or not agent.model.strip():
+    if not specs or not credentials or not agent.model.strip() or not ai_access(agent.client)[0]:
         return
     text = _TEXT[_lang(agent)]
     system, turns = _thread_context(db, conversation, agent, max(agent.memory_limit or 0, _TASK_HISTORY_LIMIT))
@@ -481,7 +482,8 @@ async def _run_step(db: Session, conversation: Conversation, now: datetime) -> N
     anchor = conversation.follow_up_anchor_at
     blocked = conversation.contact is not None and conversation.contact.blocked_at is not None
     if (not _silent(conversation, last) or anchor is None or index >= len(steps) or blocked
-            or not applies_to(agent, conversation) or not agent_available(agent) or not agent.client.is_active):
+            or not applies_to(agent, conversation) or not agent_available(agent) or not agent.client.is_active
+            or not ai_access(agent.client)[0]):
         cancel_follow_up(conversation)
         db.commit()
         return

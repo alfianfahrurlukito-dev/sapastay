@@ -404,6 +404,18 @@ async def _reply_with_ai(db: Session, channel, conversation: Conversation, retri
         channel.updated_at = now_utc()
         db.commit()
         return InboundResult(accepted=True, conversation_id=conversation.id, mode="ai")
+    from . import billing
+    allowed, pause_reason = billing.ai_access(channel.client)
+    if not allowed:
+        # The trial or the credit ran out: keep the message for a person and
+        # spend nothing. The hotel restores access by paying, not by asking.
+        channel.last_error = billing.pause_notice(pause_reason)
+        channel.updated_at = now_utc()
+        db.commit()
+        if conversation.channel in SOCIAL_PROVIDERS:
+            from .social_worker import hand_over_failed_reply
+            await hand_over_failed_reply(db, conversation, channel.last_error)
+        return InboundResult(accepted=True, conversation_id=conversation.id, mode="ai")
     if not on_duty(agent):
         # Outside the agent's schedule: the message is kept, nobody answers
         # and no tokens are spent. Not an error; the agent comes back by itself.

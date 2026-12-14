@@ -5,17 +5,24 @@ settlement application and usage debit live in ``app.services.billing`` and
 run against the per-test database.
 """
 
+import asyncio
 import hashlib
 import hmac
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy import select
 
 from app.config import get_settings
-from app.models import Agency, Client, LedgerEntry, PaymentInvoice, UsageRecord, User, new_uuid, now_utc
+from app.models import Agency, Client, LedgerEntry, PaymentInvoice, UsageRecord, User, WhatsAppChannel, new_uuid, now_utc
 from app.services import billing, poketo
+from app.services import whatsapp_inbound as inbound_service
+from app.services.ai import Completion
+from app.security import hash_password
 
 from conftest import TestingSession
 
@@ -136,6 +143,54 @@ def test_poketo_signature_freshness_and_tamper():
         secret.encode(), f"{old}.".encode() + body, hashlib.sha256
     ).hexdigest()
     assert not poketo.verify_signature(body, stale, secret)
+
+
+# --- Access gate (app.services.billing.ai_access) ---
+
+
+def _hotel(**fields) -> Client:
+    """An unsaved client, enough for the access check to read."""
+    return Client(name="Gate Hotel", portal_slug="gate-hotel", **fields)
+
+
+def test_ai_access_grants_a_running_trial_and_denies_an_ended_one(billing_on):
+    now = now_utc()
+    running = _hotel(trial_ends_at=now + timedelta(days=2))
+    assert billing.ai_access(running) == (True, "")
+    ended = _hotel(trial_ends_at=now - timedelta(hours=1))
+    assert billing.ai_access(ended) == (False, "trial_ended")
+
+
+def test_ai_access_follows_the_paid_period(billing_on):
+    now = now_utc()
+    paid = _hotel(subscription_expires_at=now + timedelta(days=10), billing_tier="essential")
+    assert billing.ai_access(paid) == (True, "")
+    lapsed = _hotel(subscription_expires_at=now - timedelta(days=1), billing_tier="essential")
+    assert billing.ai_access(lapsed) == (False, "subscription_ended")
+
+
+def test_ai_access_spends_credit_or_wallet_before_pausing(billing_on):
+    now = now_utc()
+    lapsed = dict(trial_ends_at=now - timedelta(days=1))
+    assert billing.ai_access(_hotel(**lapsed, wallet_balance_idr=5_000)) == (True, "")
+    assert billing.ai_access(
+        _hotel(**lapsed, ai_credit_balance_idr=10_000, ai_credit_expires_at=now + timedelta(days=3))
+    ) == (True, "")
+    # Credit from a period that already ended is not spendable.
+    assert billing.ai_access(
+        _hotel(**lapsed, ai_credit_balance_idr=10_000, ai_credit_expires_at=now - timedelta(days=3))
+    ) == (False, "trial_ended")
+
+
+def test_ai_access_leaves_hand_billed_accounts_alone(billing_on):
+    # No trial and never a paid period: the agency runs this hotel itself.
+    assert billing.ai_access(_hotel()) == (True, "")
+
+
+def test_ai_access_is_open_while_billing_is_off(monkeypatch):
+    monkeypatch.setattr(get_settings(), "billing_enabled", False)
+    monkeypatch.setattr(get_settings(), "poketo_secret_key", "")
+    assert billing.ai_access(_hotel(trial_ends_at=now_utc() - timedelta(days=30))) == (True, "")
 
 
 # --- Settlement application (app.services.billing.apply_poketo_event) ---
@@ -346,8 +401,6 @@ def test_debit_is_skipped_when_billing_is_disabled(monkeypatch):
 def test_balance_endpoint_reports_tier_and_credit(client):
     # Seed the agency, its owner, and the hotel directly (the registration
     # endpoint takes a Postgres-only table lock), then log in as the owner.
-    from app.security import hash_password
-
     future = now_utc() + timedelta(days=10)
     with TestingSession() as db:
         agency = Agency(name="Balance agency", slug="balance-agency")
@@ -386,6 +439,69 @@ def test_balance_endpoint_reports_tier_and_credit(client):
     assert body["ai_credit_balance_idr"] == 40_000
     assert body["ai_credit_expires_at"] is not None
     assert body["pms_setup_paid_at"] is None
+
+
+def test_an_expired_trial_stops_the_ai_reply_until_the_hotel_pays(client, billing_on, monkeypatch):
+    """The gate sits in the shared inbound pipeline, so every live channel
+    inherits it: the message is kept, no model is called, and a paid period
+    brings the agent back."""
+    with TestingSession() as db:
+        agency = Agency(name="Gate agency", slug="gate-agency")
+        db.add(agency)
+        db.flush()
+        db.add(User(agency_id=agency.id, name="Gate Owner", email="gate-owner@example.com",
+                    password_hash=hash_password("gate-password-123")))
+        db.commit()
+    login = client.post("/api/auth/login", json={"email": "gate-owner@example.com", "password": "gate-password-123"})
+    assert login.status_code == 200, login.text
+    client.put("/api/providers/openrouter", json={"api_key": "secret"})
+    customer = client.post("/api/clients", json={"name": "Gate Hotel", "is_active": True}).json()
+    agent = client.post("/api/agents", json={
+        "client_id": customer["id"], "name": "Host", "instructions": "", "personality": "",
+        "model": "openai/gpt-4.1", "is_active": True,
+    }).json()
+    client.put(f"/api/whatsapp/channels/{customer['id']}", json={"agent_id": agent["id"]})
+
+    with TestingSession() as db:
+        hotel = db.get(Client, uuid.UUID(customer["id"]))
+        hotel.trial_ends_at = now_utc() - timedelta(hours=1)
+        db.commit()
+        channel_id = db.scalar(select(WhatsAppChannel.id))
+
+    completion = AsyncMock(return_value=Completion(text="Welcome!"))
+    monkeypatch.setattr(inbound_service, "run_completion", completion)
+    monkeypatch.setattr(inbound_service, "send_channel_message", AsyncMock(return_value="wamid-out"))
+    # The WhatsApp pipeline takes a Postgres advisory lock per chat; SQLite
+    # has no such thing, and the lock is irrelevant to what is tested here.
+    monkeypatch.setattr("app.services.whatsapp_coexistence.lock_chats_off_loop", AsyncMock())
+
+    def inbound(db, channel, external_id: str, text: str):
+        return asyncio.run(inbound_service.process_inbound(
+            db, channel,
+            inbound_service.InboundMessage(external_message_id=external_id, external_chat_id="573001112233@s.whatsapp.net",
+                                           sender_name="Guest", text=text),
+            conversation_channel="whatsapp",
+            channel_fk_field="whatsapp_channel_id",
+        ))
+
+    with TestingSession() as db:
+        channel = db.get(WhatsAppChannel, channel_id)
+        result = inbound(db, channel, "wa-gate-1", "hola")
+        assert result.accepted and result.reply is None
+        db.refresh(channel)
+        assert "trial ended" in (channel.last_error or "")
+    completion.assert_not_awaited()
+
+    # The hotel subscribes: the next message is answered again.
+    with TestingSession() as db:
+        hotel = db.get(Client, uuid.UUID(customer["id"]))
+        hotel.subscription_expires_at = now_utc() + timedelta(days=30)
+        db.commit()
+    with TestingSession() as db:
+        channel = db.get(WhatsAppChannel, channel_id)
+        result = inbound(db, channel, "wa-gate-2", "sigo aquí")
+        assert result.accepted and result.reply == "Welcome!"
+    completion.assert_awaited_once()
 
 
 # --- Portal self-service billing (admin only) ---
