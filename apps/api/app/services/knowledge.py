@@ -255,6 +255,8 @@ _PROMPT_TEXT = {
         "property_checkin": "Check-in",
         "property_checkout": "Check-out",
         "property_rooms": "Número de habitaciones",
+        "property_price_range": "Tarifa por noche",
+        "property_cancellation_policy": "Política de cancelación",
         "property_room_categories": "Categorías de habitaciones",
         "property_facilities": "Instalaciones",
         "property_parking": "Estacionamiento",
@@ -315,6 +317,8 @@ _PROMPT_TEXT = {
         "property_checkin": "Check-in",
         "property_checkout": "Check-out",
         "property_rooms": "Number of rooms",
+        "property_price_range": "Nightly rate",
+        "property_cancellation_policy": "Cancellation policy",
         "property_room_categories": "Room categories",
         "property_facilities": "Facilities",
         "property_parking": "Parking",
@@ -476,6 +480,10 @@ def _property_lines(client, text: dict) -> list[str]:
         lines.append(f"- **{text['property_rooms']}:** {client.room_count}")
     if (client.room_category or "").strip():
         lines.append(f"- **{text['property_room_categories']}:** {client.room_category.strip()}")
+    if (client.price_range or "").strip():
+        lines.append(f"- **{text['property_price_range']}:** {client.price_range.strip()}")
+    if (client.cancellation_policy or "").strip():
+        lines.append(f"- **{text['property_cancellation_policy']}:** {client.cancellation_policy.strip()}")
     facilities = [f for f in (client.facilities or []) if str(f).strip()]
     if facilities:
         lines.append(f"- **{text['property_facilities']}:** {', '.join(str(f).strip() for f in facilities)}")

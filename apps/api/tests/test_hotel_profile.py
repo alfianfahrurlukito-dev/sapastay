@@ -71,6 +71,8 @@ def test_profile_round_trips_through_the_portal(owner_client):
         "check_out_time": "12:00",
         "room_count": 12,
         "room_category": "Deluxe, Suite",
+        "price_range": "Rp750.000 - Rp1.500.000 / night",
+        "cancellation_policy": "Free cancellation up to 24 hours before check-in.",
         "facilities": ["Pool", "Free WiFi", "Restaurant"],
         "has_parking": True,
         "google_maps_url": "https://maps.google.com/?q=villa",
@@ -84,6 +86,8 @@ def test_profile_round_trips_through_the_portal(owner_client):
     assert body["check_in_time"] == "14:00"
     assert body["room_count"] == 12
     assert body["room_category"] == "Deluxe, Suite"
+    assert body["price_range"] == "Rp750.000 - Rp1.500.000 / night"
+    assert body["cancellation_policy"] == "Free cancellation up to 24 hours before check-in."
     assert body["facilities"] == ["Pool", "Free WiFi", "Restaurant"]
     assert body["has_parking"] is True
     assert body["google_maps_url"] == "https://maps.google.com/?q=villa"
@@ -113,6 +117,8 @@ def test_agent_prompt_reads_the_saved_profile(owner_client):
         hotel.address = "Jl. Pantai No. 1, Bali"
         hotel.room_count = 9
         hotel.room_category = "Garden View"
+        hotel.price_range = "Rp750.000 - Rp1.500.000 / night"
+        hotel.cancellation_policy = "Free cancellation up to 24 hours before check-in."
         hotel.facilities = ["Spa", "Beach access"]
         hotel.has_parking = True
         hotel.google_maps_url = "https://maps.google.com/?q=villa"
@@ -127,6 +133,8 @@ def test_agent_prompt_reads_the_saved_profile(owner_client):
     assert "Jl. Pantai No. 1, Bali" in prompt
     assert "9" in prompt
     assert "Garden View" in prompt
+    assert "Rp750.000 - Rp1.500.000 / night" in prompt
+    assert "Free cancellation up to 24 hours before check-in." in prompt
     assert "Spa" in prompt and "Beach access" in prompt
     assert "Available" in prompt  # parking
     assert "https://maps.google.com/?q=villa" in prompt

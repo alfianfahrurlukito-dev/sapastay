@@ -109,6 +109,8 @@ class ClientUpdate(BaseModel):
     check_out_time: str | None = Field(default=None, max_length=10)
     room_count: int | None = Field(default=None, ge=0)
     room_category: str | None = Field(default=None, max_length=120)
+    price_range: str | None = Field(default=None, max_length=200)
+    cancellation_policy: str | None = Field(default=None, max_length=4000)
     facilities: list | None = Field(default=None)
     has_parking: bool | None = None
     google_maps_url: str | None = Field(default=None, max_length=512)
@@ -133,6 +135,19 @@ class ClientPortalUpdate(BaseModel):
     portal_enabled: bool | None = None
     portal_slug: str | None = Field(default=None, min_length=2, max_length=180)
     portal_title: str | None = Field(default=None, max_length=180)
+    property_type: str | None = Field(default=None, max_length=60)
+    address: str | None = Field(default=None, max_length=512)
+    description: str | None = Field(default=None, max_length=4000)
+    check_in_time: str | None = Field(default=None, max_length=10)
+    check_out_time: str | None = Field(default=None, max_length=10)
+    room_count: int | None = Field(default=None, ge=0)
+    room_category: str | None = Field(default=None, max_length=120)
+    price_range: str | None = Field(default=None, max_length=200)
+    cancellation_policy: str | None = Field(default=None, max_length=4000)
+    facilities: list[str] | None = Field(default=None)
+    has_parking: bool | None = None
+    google_maps_url: str | None = Field(default=None, max_length=512)
+    ota_links: dict[str, str] | None = Field(default=None)
 
 
 class PortalHotelProfile(BaseModel):
@@ -144,6 +159,8 @@ class PortalHotelProfile(BaseModel):
     check_out_time: str | None = Field(default=None, max_length=10)
     room_count: int | None = Field(default=None, ge=0)
     room_category: str | None = Field(default=None, max_length=120)
+    price_range: str | None = Field(default=None, max_length=200)
+    cancellation_policy: str | None = Field(default=None, max_length=4000)
     facilities: list[str] | None = Field(default=None)
     has_parking: bool | None = None
     google_maps_url: str | None = Field(default=None, max_length=512)
@@ -173,6 +190,8 @@ class ClientOut(ORMModel):
     check_out_time: str
     room_count: int
     room_category: str
+    price_range: str
+    cancellation_policy: str
     facilities: list
     has_parking: bool
     google_maps_url: str | None

@@ -111,6 +111,11 @@ class Client(Base):
     check_out_time: Mapped[str] = mapped_column(String(10), default="", server_default="")
     room_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     room_category: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Nightly rate as the hotel writes it (single price or a range, in its own
+    # currency wording). Free text so a range like "Rp750.000 - Rp1.500.000"
+    # reads naturally to the agent instead of being forced into two numbers.
+    price_range: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    cancellation_policy: Mapped[str] = mapped_column(Text, default="", server_default="")
     facilities: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     has_parking: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     google_maps_url: Mapped[str | None] = mapped_column(String(512), nullable=True)

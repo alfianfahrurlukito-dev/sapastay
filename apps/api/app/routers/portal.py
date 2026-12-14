@@ -492,6 +492,8 @@ def portal_profile(
         "check_out_time": client.check_out_time,
         "room_count": client.room_count,
         "room_category": client.room_category,
+        "price_range": client.price_range,
+        "cancellation_policy": client.cancellation_policy,
         "facilities": client.facilities,
         "has_parking": client.has_parking,
         "google_maps_url": client.google_maps_url,

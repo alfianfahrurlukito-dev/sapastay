@@ -140,6 +140,26 @@ export function ProfileView({ slug, canManage }: {
             />
           </div>
           <div className="form-group">
+            <label>{t("portal.settings.profile.priceRange")}</label>
+            <input
+              type="text"
+              placeholder="e.g. 750.000 - 1.500.000 / night"
+              value={data.price_range}
+              onChange={(e) => setData({ ...data, price_range: e.target.value })}
+              disabled={!canManage}
+            />
+          </div>
+          <div className="form-group full-width">
+            <label>{t("portal.settings.profile.cancellationPolicy")}</label>
+            <textarea
+              rows={3}
+              placeholder="e.g. Free cancellation up to 24 hours before check-in; 50% charge after that."
+              value={data.cancellation_policy}
+              onChange={(e) => setData({ ...data, cancellation_policy: e.target.value })}
+              disabled={!canManage}
+            />
+          </div>
+          <div className="form-group">
             <label>{t("portal.settings.profile.facilities")}</label>
             <textarea
               placeholder="Pool, Spa, Restaurant, Free WiFi, etc."
