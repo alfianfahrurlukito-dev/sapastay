@@ -99,15 +99,16 @@ class Settings(BaseSettings):
     # debited from the client's rupiah wallet.
     billing_usd_idr_rate: float = 16000.0
     billing_markup_percent: float = 30.0
-    # Subscription invoices, per billing tier. The complete tier's price
-    # keeps the historical setting name; a subscription payment extends the
-    # client's access by this many days and grants the tier's AI credit (the
-    # rest of the amount is the platform fee, credited to no balance).
+    # Subscription invoices, per billing tier. A subscription payment gives
+    # access for this many calendar months (the same date next month, clamped
+    # to the last day when the month is shorter) and grants the tier's AI
+    # credit (the rest of the amount is the platform fee, credited to no
+    # balance). The complete tier's price keeps the historical setting name.
+    billing_subscription_months: int = 1
     billing_subscription_price_idr: int = 299000
     billing_essential_price_idr: int = 199000
     billing_essential_credit_idr: int = 50000
     billing_complete_credit_idr: int = 100000
-    billing_subscription_days: int = 30
     # One-time PMS integration setup fee; credits no balance and extends no
     # paid period.
     billing_pms_setup_price_idr: int = 250000

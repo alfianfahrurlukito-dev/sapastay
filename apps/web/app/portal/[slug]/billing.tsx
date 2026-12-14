@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui";
 import { api, messageFrom } from "@/lib/api";
 import { useLanguage, useT } from "@/lib/i18n";
 
-type PlanInfo = { price_idr: number; credit_idr: number; days: number };
+type PlanInfo = { price_idr: number; credit_idr: number; months: number };
 type BillingEntry = { kind: string; amount_idr: number; tokens: number; note: string; created_at: string };
 type BillingSummary = {
   billing_configured: boolean;
@@ -91,7 +91,9 @@ export function BillingView({ slug }: { slug: string }) {
       <div className="report-card" key={key}>
         <h3>{key === "essential" ? t("portal.billing.essential") : t("portal.billing.complete")}</h3>
         <p><strong>{rupiah(plan.price_idr)}</strong></p>
-        <p>{t("portal.billing.planIncludes", { credit: rupiah(plan.credit_idr).replace(/^Rp\s?/, ""), days: String(plan.days) })}</p>
+        <p>{plan.months === 1
+          ? t("portal.billing.planIncludes", { credit: rupiah(plan.credit_idr).replace(/^Rp\s?/, "") })
+          : t("portal.billing.planIncludesMany", { credit: rupiah(plan.credit_idr).replace(/^Rp\s?/, ""), months: String(plan.months) })}</p>
         <button type="button" className="button primary" disabled={!data.billing_configured || busy !== ""}
           onClick={() => pay({ kind: "subscription", tier: key }, key)}>
           {busy === key ? <LoaderCircle className="spin" size={15} /> : null}

@@ -118,7 +118,11 @@ the ledger, tiers, and invoice table are provider-independent.)
    (margin over the provider-reported cost), `BILLING_SUBSCRIPTION_PRICE_IDR`
    (complete tier), `BILLING_ESSENTIAL_PRICE_IDR`,
    `BILLING_ESSENTIAL_CREDIT_IDR`, `BILLING_COMPLETE_CREDIT_IDR`,
-   `BILLING_SUBSCRIPTION_DAYS` and `BILLING_PMS_SETUP_PRICE_IDR`.
+   `BILLING_SUBSCRIPTION_MONTHS` (calendar months per payment, default 1) and
+   `BILLING_PMS_SETUP_PRICE_IDR`.
+   One payment extends access to the same date next month (31 Jan → 28/29 Feb),
+   and a hotel that pays during its trial starts the paid period when the trial
+   ends, so no trial days are lost.
    `BILLING_TRIAL_DAYS` (default 14) and `BILLING_TRIAL_CREDIT_IDR` (default
    20000) set the free trial every self-service hotel sign-up receives: the
    trial AI credit expires when the trial ends, and agency-created clients

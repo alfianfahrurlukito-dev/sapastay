@@ -8,7 +8,7 @@ run against the per-test database.
 import hashlib
 import hmac
 import time
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -27,7 +27,7 @@ def billing_on(monkeypatch):
     monkeypatch.setattr(get_settings(), "poketo_webhook_secret", "whsec_test")
     monkeypatch.setattr(get_settings(), "billing_usd_idr_rate", 16000.0)
     monkeypatch.setattr(get_settings(), "billing_markup_percent", 30.0)
-    monkeypatch.setattr(get_settings(), "billing_subscription_days", 30)
+    monkeypatch.setattr(get_settings(), "billing_subscription_months", 1)
 
 
 def _seed_client(tier="essential", **balances):
@@ -102,6 +102,20 @@ def test_split_usage_debit_spends_credit_first():
     assert poketo.split_usage_debit(208, -50) == (0, 208)
 
 
+def test_subscription_periods_are_calendar_months():
+    now = datetime(2026, 12, 14, 10, 0, tzinfo=timezone.utc)
+    assert poketo.subscription_expiry_after(None, 1, now) == datetime(2027, 1, 14, 10, 0, tzinfo=timezone.utc)
+    # Short months clamp to their last day instead of overflowing into March.
+    jan_31 = datetime(2027, 1, 31, 8, 30, tzinfo=timezone.utc)
+    assert poketo.subscription_expiry_after(jan_31, 1, jan_31) == datetime(2027, 2, 28, 8, 30, tzinfo=timezone.utc)
+    leap = datetime(2028, 1, 31, 8, 30, tzinfo=timezone.utc)
+    assert poketo.subscription_expiry_after(leap, 1, leap) == datetime(2028, 2, 29, 8, 30, tzinfo=timezone.utc)
+    # A live paid period stacks; an expired one starts from now.
+    live = datetime(2026, 12, 20, 0, 0, tzinfo=timezone.utc)
+    assert poketo.subscription_expiry_after(live, 1, now) == datetime(2027, 1, 20, 0, 0, tzinfo=timezone.utc)
+    assert poketo.subscription_expiry_after(datetime(2026, 1, 1, tzinfo=timezone.utc), 1, now) == datetime(2027, 1, 14, 10, 0, tzinfo=timezone.utc)
+
+
 def test_idr_cost_for_usage_keeps_the_documented_example():
     # $0.01 at Rp16,000/USD with a 30% markup debits Rp208.
     assert poketo.idr_cost_for_usage(0.01, 16000.0, 30.0) == 208
@@ -142,7 +156,8 @@ def test_subscription_grants_tier_credit_not_wallet(billing_on):
         expires_at = client.subscription_expires_at
         if expires_at.tzinfo is None:  # SQLite drops tzinfo; Postgres keeps it.
             expires_at = expires_at.replace(tzinfo=timezone.utc)
-        assert expires_at > before + timedelta(days=29)
+        assert expires_at > before + timedelta(days=27)  # one calendar month, minus clock drift
+        assert expires_at < before + timedelta(days=32)
         assert client.ai_credit_expires_at == client.subscription_expires_at
         entries = _ledger(db, client_id)
         assert [e.kind for e in entries] == ["subscription"]
@@ -214,6 +229,29 @@ def test_renewal_discards_an_expired_credit_leftover(billing_on):
         client = db.get(Client, client_id)
         # The expired Rp5,000 is gone; the new period starts from its grant.
         assert client.ai_credit_balance_idr == 50_000
+
+
+def test_subscription_paid_during_trial_starts_when_the_trial_ends(billing_on):
+    """Paying on day 3 of a 14-day trial must not burn the other 11 days."""
+    trial_end = now_utc() + timedelta(days=11)
+    client_id, agency_id = _seed_client(tier="complete", trial_ends_at=trial_end)
+    with TestingSession() as db:
+        invoice = _pending_invoice(db, client_id, agency_id, "subscription", 299_000, tier="complete")
+        event_id, data = _paid_event(invoice)
+        assert billing.apply_poketo_event(db, event_id=event_id, data=data) is True
+        db.commit()
+        client = db.get(Client, client_id)
+        expires_at = client.subscription_expires_at
+        if expires_at.tzinfo is None:  # SQLite drops tzinfo; Postgres keeps it.
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if trial_end.tzinfo is None:
+            trial_end_aware = trial_end.replace(tzinfo=timezone.utc)
+        else:
+            trial_end_aware = trial_end
+        # One calendar month after the trial, not one month from today.
+        assert expires_at == poketo.subscription_expiry_after(trial_end_aware, 1, trial_end_aware)
+        assert expires_at > trial_end_aware + timedelta(days=27)
+        assert client.ai_credit_expires_at == client.subscription_expires_at
 
 
 def test_mismatched_or_unknown_events_credit_nothing(billing_on):

@@ -57,12 +57,16 @@ def subscription_price_idr(settings, tier: str) -> int:
     return settings.billing_subscription_price_idr
 
 
+def _as_aware(moment: datetime | None) -> datetime | None:
+    """Older rows may hold naive timestamps (SQLite drops the marker)."""
+    if moment is not None and moment.tzinfo is None:
+        return moment.replace(tzinfo=timezone.utc)
+    return moment
+
+
 def _trial_end(client: Client) -> datetime | None:
-    """The trial's end, timezone-aware; older rows may hold a naive value."""
-    ends_at = client.trial_ends_at
-    if ends_at is not None and ends_at.tzinfo is None:
-        ends_at = ends_at.replace(tzinfo=timezone.utc)
-    return ends_at
+    """The trial's end, timezone-aware."""
+    return _as_aware(client.trial_ends_at)
 
 
 def trial_active(client: Client, now=None) -> bool:
@@ -226,8 +230,13 @@ def apply_poketo_event(db: Session, *, event_id: str, data: dict) -> bool:
     if kind == "subscription":
         tier = resolve_billing_tier(tier_value, client.billing_tier)
         client.billing_tier = tier
+        # A still-running free trial sets the start, so paying early never
+        # burns the remaining trial days; a live paid period stacks instead.
+        start = _as_aware(client.subscription_expires_at)
+        if start is None or start <= now:
+            start = _trial_end(client) if trial_active(client, now) else None
         client.subscription_expires_at = poketo.subscription_expiry_after(
-            client.subscription_expires_at, settings.billing_subscription_days, now
+            start, settings.billing_subscription_months, now
         )
         # Grant this period's AI credit on top of any still-live remainder;
         # an expired leftover is discarded rather than resurrected. The

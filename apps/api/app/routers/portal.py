@@ -407,12 +407,12 @@ def portal_billing(
             "essential": {
                 "price_idr": settings.billing_essential_price_idr,
                 "credit_idr": settings.billing_essential_credit_idr,
-                "days": settings.billing_subscription_days,
+                "months": settings.billing_subscription_months,
             },
             "complete": {
                 "price_idr": settings.billing_subscription_price_idr,
                 "credit_idr": settings.billing_complete_credit_idr,
-                "days": settings.billing_subscription_days,
+                "months": settings.billing_subscription_months,
             },
             "pms_setup": {
                 "price_idr": settings.billing_pms_setup_price_idr,

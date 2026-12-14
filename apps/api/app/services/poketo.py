@@ -9,11 +9,12 @@ tier/credit money math below is provider-independent and unchanged, only
 the payment transport differs.
 """
 
+import calendar
 import hashlib
 import hmac
 import math
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 
 # Poketo signs every webhook as HMAC-SHA256 over "<t>.<raw body>" and asks
 # receivers to reject timestamps older than five minutes.
@@ -92,11 +93,22 @@ def split_usage_debit(amount_idr: int, available_credit_idr: int) -> tuple[int, 
     return from_credit, amount_idr - from_credit
 
 
-def subscription_expiry_after(current: datetime | None, days: int, now: datetime) -> datetime:
-    """The new expiry when access is bought again: paid days stack onto a
-    still-active period instead of overwriting it."""
+def _add_months(moment: datetime, months: int) -> datetime:
+    """The same day ``months`` later, clamped to the last day of a shorter
+    month (31 Jan + 1 month = 28 Feb), keeping the time and timezone."""
+    index = moment.month - 1 + months
+    year = moment.year + index // 12
+    month = index % 12 + 1
+    day = min(moment.day, calendar.monthrange(year, month)[1])
+    return moment.replace(year=year, month=month, day=day)
+
+
+def subscription_expiry_after(current: datetime | None, months: int, now: datetime) -> datetime:
+    """The new expiry when access is bought again: paid months stack onto a
+    still-active period instead of overwriting it, and a calendar month lands
+    on the same date next month."""
     base = current if current is not None and current > now else now
-    return base + timedelta(days=max(days, 0))
+    return _add_months(base, max(months, 0))
 
 
 def invoice_payload(
