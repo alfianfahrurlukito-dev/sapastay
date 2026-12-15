@@ -18,8 +18,8 @@ from types import SimpleNamespace
 
 from ..config import get_settings
 from ..database import get_db, new_session
-from ..models import Agency, Agent, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, LedgerEntry, Message, PortalUser, PushDevice, SocialChannel, SocialOAuthState, Team, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
-from ..portal_permissions import BILLING_MANAGE, CANNED_MANAGE, CHANNELS_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, PROFILE_MANAGE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
+from ..models import Agency, Agent, AgentMediaAsset, AgentQA, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, KnowledgeDocument, LedgerEntry, Message, PortalUser, PushDevice, SocialChannel, SocialOAuthState, Team, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
+from ..portal_permissions import AGENTS_MANAGE, BILLING_MANAGE, CANNED_MANAGE, CHANNELS_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, PROFILE_MANAGE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
 from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
@@ -33,6 +33,14 @@ from ..schemas import (
     ConversationArchiveUpdate,
     ConversationSelection,
     AgentSummary,
+    PortalAgentCreate,
+    PortalAgentOut,
+    PortalAgentUpdate,
+    DocumentOut,
+    MediaAssetOut,
+    MediaAssetUpdate,
+    QAPairCreate,
+    QAPairOut,
     CannedResponseCreate,
     CannedResponseOut,
     CannedResponseUpdate,
@@ -681,6 +689,358 @@ def portal_push_unsubscribe(
 @router.get("/{slug}/agents", response_model=list[AgentSummary])
 def portal_agents(slug: str, client: Client = Depends(_portal_client), db: Session = Depends(get_db)):
     return db.scalars(select(Agent).where(Agent.client_id == client.id, Agent.deleted_at.is_(None)).order_by(Agent.name)).all()
+
+
+# --- Agent setup from the portal ---------------------------------------------
+# The business sets up its own agents here (how they speak, what they know).
+# The model, provider and kind are never taken from the portal payload: they
+# stay the agency's, exactly as a newly created agent has them. The hotel
+# profile feeds every agent through build_system_prompt, so what the client
+# wrote in the Profile tab is what the agent answers from.
+
+PORTAL_AGENT_MODEL = ""
+PORTAL_AGENT_PROMPT_LANGUAGE = "en"
+
+
+def _portal_agent(db: Session, client: Client, agent_id: uuid.UUID) -> Agent:
+    """One of this portal's agents, or 404. Never another client's agent."""
+    agent = db.scalar(
+        select(Agent).where(
+            Agent.id == agent_id,
+            Agent.client_id == client.id,
+            Agent.deleted_at.is_(None),
+        )
+    )
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
+
+
+@router.post("/{slug}/agents", response_model=PortalAgentOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_create_agent(
+    slug: str,
+    payload: PortalAgentCreate,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = Agent(
+        agency_id=client.agency_id,
+        client_id=client.id,
+        model=PORTAL_AGENT_MODEL,
+        prompt_language=PORTAL_AGENT_PROMPT_LANGUAGE,
+        **payload.model_dump(),
+    )
+    db.add(agent)
+    db.commit()
+    db.refresh(agent)
+    return agent
+
+
+@router.get("/{slug}/agents/{agent_id}", response_model=PortalAgentOut, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_get_agent(
+    slug: str,
+    agent_id: uuid.UUID,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    return _portal_agent(db, client, agent_id)
+
+
+@router.patch("/{slug}/agents/{agent_id}", response_model=PortalAgentOut, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_update_agent(
+    slug: str,
+    agent_id: uuid.UUID,
+    payload: PortalAgentUpdate,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(agent, key, value)
+    db.commit()
+    db.refresh(agent)
+    return agent
+
+
+def _document_out(doc: KnowledgeDocument) -> dict:
+    chunks = doc.chunks or []
+    return {
+        "id": doc.id,
+        "filename": doc.filename,
+        "status": doc.status,
+        "error_message": doc.error_message,
+        "created_at": doc.created_at,
+        "character_count": len(doc.extracted_text or ""),
+        "indexed_model": chunks[0].embedding_model if chunks else None,
+        "chunk_count": len(chunks),
+    }
+
+
+def _portal_document(db: Session, agent: Agent, document_id: uuid.UUID) -> KnowledgeDocument:
+    document = db.scalar(
+        select(KnowledgeDocument).where(
+            KnowledgeDocument.id == document_id,
+            KnowledgeDocument.agent_id == agent.id,
+        )
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return document
+
+
+@router.get("/{slug}/agents/{agent_id}/documents", response_model=list[DocumentOut], dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_list_documents(
+    slug: str,
+    agent_id: uuid.UUID,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    docs = db.scalars(
+        select(KnowledgeDocument)
+        .where(KnowledgeDocument.agent_id == agent.id)
+        .order_by(KnowledgeDocument.created_at.desc())
+    ).all()
+    return [_document_out(doc) for doc in docs]
+
+
+@router.post("/{slug}/agents/{agent_id}/documents", response_model=DocumentOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+async def portal_upload_document(
+    slug: str,
+    agent_id: uuid.UUID,
+    file: UploadFile = File(...),
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    from io import BytesIO
+    from pathlib import Path
+
+    from pypdf import PdfReader
+
+    from ..services.knowledge import embed_document_chunks
+
+    agent = _portal_agent(db, client, agent_id)
+    original_name = file.filename or "document.pdf"
+    if file.content_type != "application/pdf" and not original_name.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed")
+    data = await file.read(20 * 1024 * 1024 + 1)
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="The PDF exceeds the 20 MB limit")
+
+    safe_name = re.sub(r"[^\w. -]", "_", Path(original_name).name)[:220] or "document.pdf"
+    document = KnowledgeDocument(agent_id=agent.id, filename=safe_name, file_data=data, status="processed")
+    try:
+        reader = PdfReader(BytesIO(data))
+        document.extracted_text = "\n\n".join((page.extract_text() or "").strip() for page in reader.pages).strip()
+        if not document.extracted_text:
+            document.status = "error"
+            document.error_message = "No extractable text was found in the PDF. It may be a scanned document."
+    except Exception:
+        document.status = "error"
+        document.error_message = "The PDF could not be processed. Check that the file is not damaged or protected."
+    db.add(document)
+    db.commit()
+    db.refresh(document)
+    if document.status == "processed":
+        try:
+            await embed_document_chunks(db, agent, document)
+        except Exception:
+            db.rollback()
+    return _document_out(document)
+
+
+@router.delete("/{slug}/agents/{agent_id}/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_delete_document(
+    slug: str,
+    agent_id: uuid.UUID,
+    document_id: uuid.UUID,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    db.delete(_portal_document(db, agent, document_id))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _portal_media(db: Session, agent: Agent, asset_id: uuid.UUID) -> AgentMediaAsset:
+    asset = db.scalar(select(AgentMediaAsset).where(AgentMediaAsset.id == asset_id, AgentMediaAsset.agent_id == agent.id))
+    if not asset:
+        raise HTTPException(status_code=404, detail="File not found")
+    return asset
+
+
+@router.get("/{slug}/agents/{agent_id}/media", response_model=list[MediaAssetOut], dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_list_media(
+    slug: str,
+    agent_id: uuid.UUID,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    return db.scalars(
+        select(AgentMediaAsset).where(AgentMediaAsset.agent_id == agent.id).order_by(AgentMediaAsset.created_at)
+    ).all()
+
+
+@router.post("/{slug}/agents/{agent_id}/media", response_model=MediaAssetOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+async def portal_upload_media(
+    slug: str,
+    agent_id: uuid.UUID,
+    file: UploadFile = File(...),
+    name: str = Form(...),
+    description: str = Form(""),
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    from ..services.media_library import (
+        MAX_DESCRIPTION_CHARS,
+        MAX_FILE_UPLOAD_BYTES,
+        MAX_MEDIA_ASSETS,
+        MAX_NAME_CHARS,
+        MediaValidationError,
+        guess_mime,
+        normalize_upload,
+        upload_limit,
+    )
+
+    agent = _portal_agent(db, client, agent_id)
+    count = db.scalar(select(func.count()).select_from(AgentMediaAsset).where(AgentMediaAsset.agent_id == agent.id)) or 0
+    if count >= MAX_MEDIA_ASSETS:
+        raise HTTPException(status_code=409, detail=f"This agent already has {MAX_MEDIA_ASSETS} files, the maximum. Remove one first.")
+    clean_name = " ".join(name.split())
+    if not clean_name:
+        raise HTTPException(status_code=422, detail="Give the file a name")
+    if len(clean_name) > MAX_NAME_CHARS:
+        raise HTTPException(status_code=422, detail=f"The name can have at most {MAX_NAME_CHARS} characters")
+    clash = db.scalar(
+        select(AgentMediaAsset.id).where(
+            AgentMediaAsset.agent_id == agent.id, func.lower(AgentMediaAsset.name) == clean_name.lower()
+        )
+    )
+    if clash:
+        raise HTTPException(status_code=409, detail="Another file of this agent already has that name")
+    clean_description = " ".join(description.split())
+    if len(clean_description) > MAX_DESCRIPTION_CHARS:
+        raise HTTPException(status_code=422, detail=f"The description can have at most {MAX_DESCRIPTION_CHARS} characters")
+    data = await file.read(MAX_FILE_UPLOAD_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="The file is empty")
+    mime = guess_mime(file.content_type, file.filename, data)
+    limit = upload_limit(mime)
+    if len(data) > limit:
+        raise HTTPException(status_code=413, detail=f"The file exceeds the {limit // (1024 * 1024)} MB limit")
+    try:
+        normalized = normalize_upload(data, mime, file.filename)
+    except MediaValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    asset = AgentMediaAsset(
+        agent_id=agent.id, name=clean_name, description=clean_description, kind=normalized.kind, mime=normalized.mime,
+        filename=normalized.filename, size_bytes=len(normalized.data), data=normalized.data,
+    )
+    db.add(asset)
+    db.commit()
+    db.refresh(asset)
+    return asset
+
+
+@router.patch("/{slug}/agents/{agent_id}/media/{asset_id}", response_model=MediaAssetOut, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_update_media(
+    slug: str,
+    agent_id: uuid.UUID,
+    asset_id: uuid.UUID,
+    payload: MediaAssetUpdate,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    from ..services.media_library import MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS
+
+    agent = _portal_agent(db, client, agent_id)
+    asset = _portal_media(db, agent, asset_id)
+    if payload.name is not None:
+        clean_name = " ".join(payload.name.split())
+        if not clean_name:
+            raise HTTPException(status_code=422, detail="Give the file a name")
+        if len(clean_name) > MAX_NAME_CHARS:
+            raise HTTPException(status_code=422, detail=f"The name can have at most {MAX_NAME_CHARS} characters")
+        clash = db.scalar(
+            select(AgentMediaAsset.id).where(
+                AgentMediaAsset.agent_id == agent.id,
+                func.lower(AgentMediaAsset.name) == clean_name.lower(),
+                AgentMediaAsset.id != asset.id,
+            )
+        )
+        if clash:
+            raise HTTPException(status_code=409, detail="Another file of this agent already has that name")
+        asset.name = clean_name
+    if payload.description is not None:
+        clean_description = " ".join(payload.description.split())
+        if len(clean_description) > MAX_DESCRIPTION_CHARS:
+            raise HTTPException(status_code=422, detail=f"The description can have at most {MAX_DESCRIPTION_CHARS} characters")
+        asset.description = clean_description
+    asset.updated_at = now_utc()
+    db.commit()
+    db.refresh(asset)
+    return asset
+
+
+@router.delete("/{slug}/agents/{agent_id}/media/{asset_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_delete_media(
+    slug: str,
+    agent_id: uuid.UUID,
+    asset_id: uuid.UUID,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    db.delete(_portal_media(db, agent, asset_id))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{slug}/agents/{agent_id}/qa", response_model=list[QAPairOut], dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_list_qa(
+    slug: str,
+    agent_id: uuid.UUID,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    return db.scalars(select(AgentQA).where(AgentQA.agent_id == agent.id).order_by(AgentQA.position, AgentQA.created_at)).all()
+
+
+@router.post("/{slug}/agents/{agent_id}/qa", response_model=QAPairOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_create_qa(
+    slug: str,
+    agent_id: uuid.UUID,
+    payload: QAPairCreate,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    position = db.scalar(select(func.count(AgentQA.id)).where(AgentQA.agent_id == agent.id)) or 0
+    pair = AgentQA(agent_id=agent.id, question=payload.question.strip(), answer=payload.answer.strip(), position=position)
+    db.add(pair)
+    db.commit()
+    db.refresh(pair)
+    return pair
+
+
+@router.delete("/{slug}/agents/{agent_id}/qa/{qa_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_permission(AGENTS_MANAGE))])
+def portal_delete_qa(
+    slug: str,
+    agent_id: uuid.UUID,
+    qa_id: uuid.UUID,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    agent = _portal_agent(db, client, agent_id)
+    pair = db.scalar(select(AgentQA).where(AgentQA.id == qa_id, AgentQA.agent_id == agent.id))
+    if not pair:
+        raise HTTPException(status_code=404, detail="Q&A pair not found")
+    db.delete(pair)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _conversation_page(

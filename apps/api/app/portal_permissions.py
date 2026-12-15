@@ -35,6 +35,9 @@ PROFILE_MANAGE = "profile.manage"
 # Connect or disconnect the client's messaging channels (WhatsApp API / QR,
 # Instagram, Messenger, web chat, Telegram) from the portal.
 CHANNELS_MANAGE = "channels.manage"
+# Create and set up the client's agents (instructions, brief, knowledge
+# documents, files) from the portal. The model and provider stay the agency's.
+AGENTS_MANAGE = "agents.manage"
 
 PERMISSIONS: tuple[str, ...] = (
     INBOX_DELETE,
@@ -47,6 +50,7 @@ PERMISSIONS: tuple[str, ...] = (
     BILLING_MANAGE,
     PROFILE_MANAGE,
     CHANNELS_MANAGE,
+    AGENTS_MANAGE,
 )
 
 ROLES: dict[str, frozenset[str]] = {

@@ -30,6 +30,22 @@ export type Client = {
   portal_domain: string | null;
   portal_domain_verified: boolean;
   logo_url: string | null;
+  // The hotel/villa profile the client fills in its portal; every agent reads
+  // it through the system prompt. Kept in step with ClientOut on the server.
+  property_type: string;
+  address: string;
+  description: string;
+  check_in_time: string;
+  check_out_time: string;
+  room_count: number;
+  room_category: string;
+  price_range: string;
+  cancellation_policy: string;
+  facilities: string[];
+  facility_hours: string;
+  has_parking: boolean;
+  google_maps_url: string | null;
+  ota_links: { traveloka?: string; tiket?: string; agoda?: string; booking?: string };
   agents: AgentSummary[];
   created_at: string;
   updated_at: string;
@@ -154,6 +170,25 @@ export type KnowledgeDocument = {
 export type EmbeddingModelInfo = { id: string; provider: string; label: string; context_window: number; input_price_per_1k: number; note: string };
 
 export type QAPair = { id: string; question: string; answer: string };
+
+// What the business manages about its own agents from the portal: how the
+// agent speaks and what it knows. Model and provider never come from here.
+export type PortalAgent = {
+  id: string;
+  name: string;
+  instructions: string;
+  personality: string;
+  brief_summary: string;
+  brief_products: string;
+  brief_audience: string;
+  brief_policies: string;
+  brief_dos: string;
+  brief_donts: string;
+  is_active: boolean;
+  kind: string;
+  created_at: string;
+  updated_at: string;
+};
 
 export type ToolParam = { name: string; type: "string" | "number" | "integer" | "boolean"; description: string; required: boolean };
 export type McpCachedTool = { name: string; description: string; input_schema?: Record<string, unknown>; read_only?: boolean; destructive?: boolean };

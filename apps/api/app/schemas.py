@@ -448,6 +448,52 @@ class AgentPromptOut(BaseModel):
     prompt: str
 
 
+# What the business manages about its own agents from the portal: how the agent
+# speaks and what it knows. The AI model, provider and kind are not here on
+# purpose; those stay the agency's, decided in the agency console.
+class PortalAgentCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=180)
+    instructions: str = Field(default="", max_length=20000)
+    personality: str = Field(default="", max_length=4000)
+    brief_summary: str = Field(default="", max_length=4000)
+    brief_products: str = Field(default="", max_length=8000)
+    brief_audience: str = Field(default="", max_length=4000)
+    brief_policies: str = Field(default="", max_length=8000)
+    brief_dos: str = Field(default="", max_length=4000)
+    brief_donts: str = Field(default="", max_length=4000)
+    is_active: bool = True
+
+
+class PortalAgentUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=180)
+    instructions: str | None = Field(default=None, max_length=20000)
+    personality: str | None = Field(default=None, max_length=4000)
+    brief_summary: str | None = Field(default=None, max_length=4000)
+    brief_products: str | None = Field(default=None, max_length=8000)
+    brief_audience: str | None = Field(default=None, max_length=4000)
+    brief_policies: str | None = Field(default=None, max_length=8000)
+    brief_dos: str | None = Field(default=None, max_length=4000)
+    brief_donts: str | None = Field(default=None, max_length=4000)
+    is_active: bool | None = None
+
+
+class PortalAgentOut(ORMModel):
+    id: uuid.UUID
+    name: str
+    instructions: str
+    personality: str
+    brief_summary: str
+    brief_products: str
+    brief_audience: str
+    brief_policies: str
+    brief_dos: str
+    brief_donts: str
+    is_active: bool
+    kind: str
+    created_at: datetime
+    updated_at: datetime
+
+
 class QAPairCreate(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     answer: str = Field(min_length=1, max_length=8000)

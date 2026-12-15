@@ -33,6 +33,51 @@ import type { Agent, AgentTool, KnowledgeDocument, MediaAsset, QAPair, Embedding
 type Tab = "basics" | "voice" | "knowledge" | "tools" | "playground";
 const TABS: Tab[] = ["basics", "voice", "knowledge", "tools", "playground"];
 
+/** What the client filled in its portal Profile tab, as read-only rows.
+ * Mirrors ``_property_lines`` on the server: same fields, same order, empty
+ * ones skipped. The client edits these in its portal; the agency only sees
+ * exactly what the agent will answer from. */
+function ClientProfileSummary({ agent }: { agent: Agent }) {
+  const { t } = useLanguage();
+  const client = agent.client;
+  const lines: { label: string; value: string }[] = [];
+  const push = (labelKey: Parameters<typeof t>[0], value: string | number | undefined) => {
+    const text = value === undefined || value === null ? "" : String(value).trim();
+    if (text) lines.push({ label: t(labelKey), value: text });
+  };
+  push("agents.detail.profileFieldType", client.property_type);
+  push("agents.detail.profileFieldAddress", client.address);
+  push("agents.detail.profileFieldDescription", client.description);
+  push("agents.detail.profileFieldCheckin", client.check_in_time);
+  push("agents.detail.profileFieldCheckout", client.check_out_time);
+  if (client.room_count > 0) lines.push({ label: t("agents.detail.profileFieldRooms"), value: String(client.room_count) });
+  push("agents.detail.profileFieldRoomCategories", client.room_category);
+  push("agents.detail.profileFieldPrice", client.price_range);
+  push("agents.detail.profileFieldCancellation", client.cancellation_policy);
+  const facilities = (client.facilities || []).map((item) => String(item).trim()).filter(Boolean);
+  if (facilities.length) lines.push({ label: t("agents.detail.profileFieldFacilities"), value: facilities.join(", ") });
+  push("agents.detail.profileFieldFacilityHours", client.facility_hours);
+  if (client.has_parking) lines.push({ label: t("agents.detail.profileFieldParking"), value: t("agents.detail.profileFieldParkingYes") });
+  push("agents.detail.profileFieldMaps", client.google_maps_url ?? undefined);
+  const otaLabels: Record<string, string> = { traveloka: "Traveloka", tiket: "Tiket.com", agoda: "Agoda", booking: "Booking.com" };
+  const ota = Object.entries(client.ota_links || {}).filter(([, url]) => String(url || "").trim()).map(([key, url]) => `${otaLabels[key] || key}: ${String(url).trim()}`);
+  if (ota.length) lines.push({ label: t("agents.detail.profileFieldOta"), value: ota.join(" · ") });
+
+  return (
+    <section className="settings-section">
+      <div className="settings-copy">
+        <h3>{t("agents.detail.profileHeading")}</h3>
+        <p>{t("agents.detail.profileCopy")}</p>
+      </div>
+      <div className="settings-fields">
+        {lines.length ? lines.map((line) => (
+          <p key={line.label} className="greeting-preview"><strong>{line.label}:</strong> {line.value}</p>
+        )) : <p className="muted">{t("agents.detail.profileEmpty")}</p>}
+      </div>
+    </section>
+  );
+}
+
 export default function AgentDetailPage() {
   const { t, lang } = useLanguage();
   const available = useAvailableModels();
@@ -317,6 +362,7 @@ export default function AgentDetailPage() {
 
     {tab === "basics" && <form className="settings-form" onSubmit={saveConfig} onInput={() => setTouched(true)}>
       <section className="settings-section"><div className="settings-copy"><h3>{t("agents.detail.generalHeading")} <AiHint text={t("aiContext.agentName")} /></h3><p>{t("agents.detail.generalCopy")}</p></div><div className="settings-fields"><div className="form-grid"><label>{t("agents.detail.nameLabel")}<input value={name} required onChange={(e) => setName(e.target.value)} /></label><label>{t("agents.detail.clientLabel")}<input value={agent.client.name} readOnly /></label></div><p className="greeting-preview">{agent.kind === "voice" ? agent.greeting || t("phone.agent.greetingPreviewEmpty") : t("agents.detail.greetingPreview", { name: name.trim() || agent.name, client: agent.client.name })}</p></div></section>
+      <ClientProfileSummary agent={agent} />
       <section className="settings-section"><div className="settings-copy"><h3>{t("agents.detail.briefBusinessHeading")} <AiHint text={t("aiContext.agentBusiness")} /></h3><p>{t("agents.detail.briefBusinessCopy")}</p></div><div className="settings-fields">
         <label>{t("agents.detail.briefSummaryLabel")}<textarea name="brief_summary" rows={2} defaultValue={agent.brief_summary} placeholder={t("agents.detail.briefSummaryPlaceholder")} /></label>
         <div className="form-grid">
