@@ -54,7 +54,7 @@ def _seed_client(tier="essential", **balances):
         return client.id, client.agency_id
 
 
-def _pending_invoice(db, client_id, agency_id, kind, amount, tier=""):
+def _pending_invoice(db, client_id, agency_id, kind, amount, tier="", months=1):
     invoice = PaymentInvoice(
         id=new_uuid(),
         agency_id=agency_id,
@@ -62,6 +62,7 @@ def _pending_invoice(db, client_id, agency_id, kind, amount, tier=""):
         order_id=f"ol-test-{new_uuid().hex[:16]}",
         kind=kind,
         tier=tier,
+        months=months,
         amount_idr=amount,
         status="pending",
     )
@@ -121,6 +122,34 @@ def test_subscription_periods_are_calendar_months():
     live = datetime(2026, 12, 20, 0, 0, tzinfo=timezone.utc)
     assert poketo.subscription_expiry_after(live, 1, now) == datetime(2027, 1, 20, 0, 0, tzinfo=timezone.utc)
     assert poketo.subscription_expiry_after(datetime(2026, 1, 1, tzinfo=timezone.utc), 1, now) == datetime(2027, 1, 14, 10, 0, tzinfo=timezone.utc)
+
+
+def test_prepaid_prices_apply_the_configured_discount_ladder(billing_on, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "billing_prepaid_terms", "1,3,6,12")
+    monkeypatch.setattr(settings, "billing_prepaid_discounts", "0,5,10,15")
+    assert billing.subscription_price_idr(settings, "complete", 1) == 299_000
+    assert billing.subscription_price_idr(settings, "complete", 3) == 852_150
+    assert billing.subscription_price_idr(settings, "complete", 6) == 1_614_600
+    assert billing.subscription_price_idr(settings, "complete", 12) == 3_049_800
+    assert billing.subscription_price_idr(settings, "essential", 12) == 2_029_800
+    terms = {t["months"]: t for t in billing.prepaid_terms(settings)}
+    assert terms[12]["discount_percent"] == 15.0
+    assert terms[12]["per_month_idr"]["complete"] == 254_150
+    assert terms[12]["per_month_idr"]["essential"] == 169_150
+    assert billing.resolve_prepaid_months(settings, 6) == 6
+    assert billing.resolve_prepaid_months(settings, 2) == 1
+    assert billing.resolve_prepaid_months(settings, None, fallback=3) == 3
+
+
+def test_prepaid_credit_scales_with_the_term(billing_on):
+    # Twelve months of credit at once, capped by what was paid.
+    assert poketo.tier_credit_idr(
+        "complete", 3_049_800, essential_credit_idr=50_000, complete_credit_idr=100_000, months=12
+    ) == 1_200_000
+    assert poketo.tier_credit_idr(
+        "essential", 2_029_800, essential_credit_idr=50_000, complete_credit_idr=100_000, months=12
+    ) == 600_000
 
 
 def test_idr_cost_for_usage_keeps_the_documented_example():
@@ -307,6 +336,31 @@ def test_subscription_paid_during_trial_starts_when_the_trial_ends(billing_on):
         assert expires_at == poketo.subscription_expiry_after(trial_end_aware, 1, trial_end_aware)
         assert expires_at > trial_end_aware + timedelta(days=27)
         assert client.ai_credit_expires_at == client.subscription_expires_at
+
+
+def test_prepaid_twelve_months_extends_access_and_grants_full_credit(billing_on):
+    client_id, agency_id = _seed_client(tier="complete")
+    before = now_utc()
+    with TestingSession() as db:
+        invoice = _pending_invoice(db, client_id, agency_id, "subscription", 3_049_800, tier="complete", months=12)
+        event_id, data = _paid_event(invoice)
+        assert billing.apply_poketo_event(db, event_id=event_id, data=data) is True
+        db.commit()
+        client = db.get(Client, client_id)
+        assert client.wallet_balance_idr == 0
+        assert client.ai_credit_balance_idr == 1_200_000
+        expires_at = client.subscription_expires_at
+        if expires_at.tzinfo is None:  # SQLite drops tzinfo; Postgres keeps it.
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        assert expires_at > before + timedelta(days=360)
+        assert expires_at < before + timedelta(days=371)
+        assert client.ai_credit_expires_at == client.subscription_expires_at
+        entries = _ledger(db, client_id)
+        assert [e.kind for e in entries] == ["subscription"]
+        assert entries[0].amount_idr == 3_049_800
+        assert "complete plan x12mo" in entries[0].note
+        assert "platform Rp1,849,800" in entries[0].note
+        assert "AI credit Rp1,200,000" in entries[0].note
 
 
 def test_mismatched_or_unknown_events_credit_nothing(billing_on):

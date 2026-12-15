@@ -38,6 +38,22 @@ class Settings(BaseSettings):
     # upload the sample file of a template header: Meta files uploads under
     # the app, not the business account.
     whatsapp_app_id: str = ""
+    @property
+    def billing_prepaid_table(self) -> dict[int, float]:
+        """Prepaid terms as {months: discount percent}, parsed from the two
+        hyphenated dials above; pairs that fail to parse are skipped."""
+        terms = [part.strip() for part in self.billing_prepaid_terms.split(",")]
+        discounts = [part.strip() for part in self.billing_prepaid_discounts.split(",")]
+        table: dict[int, float] = {}
+        for term, discount in zip(terms, discounts, strict=False):
+            try:
+                months, percent = int(term), float(discount)
+            except ValueError:
+                continue
+            if months > 0 and percent >= 0:
+                table[months] = percent
+        return table or {1: 0.0}
+
     # Speech-to-text models offered for the audio capability. OpenRouter serves
     # them through its audio endpoint but lists them nowhere its API exposes,
     # so the offer is declared here; every other model is read live.
@@ -109,6 +125,11 @@ class Settings(BaseSettings):
     billing_essential_price_idr: int = 199000
     billing_essential_credit_idr: int = 50000
     billing_complete_credit_idr: int = 100000
+    # Prepaid terms (paid in full up front) and their platform-fee discounts:
+    # months each term buys, hyphenated, in the same field shape as the
+    # transcription models above. The AI credit is never discounted.
+    billing_prepaid_terms: str = "1,3,6,12"
+    billing_prepaid_discounts: str = "0,5,10,15"
     # One-time PMS integration setup fee; credits no balance and extends no
     # paid period.
     billing_pms_setup_price_idr: int = 250000

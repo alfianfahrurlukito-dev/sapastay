@@ -24,7 +24,7 @@ from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
 from ..services import poketo
-from ..services.billing import billing_configured, create_invoice, effective_ai_credit, resolve_billing_tier, subscription_price_idr, trial_active, trial_days_left, ai_access
+from ..services.billing import billing_configured, create_invoice, effective_ai_credit, prepaid_terms, resolve_billing_tier, resolve_prepaid_months, subscription_price_idr, trial_active, trial_days_left, ai_access
 from ..schemas import ConversationFacets, ConversationReportPage
 from ..schemas import (
     ContactBlockOptions,
@@ -387,6 +387,7 @@ class PortalInvoiceCreate(BaseModel):
 
     kind: Literal["topup", "subscription", "pms_setup"] = "topup"
     tier: Literal["essential", "complete"] | None = None
+    months: int = 1
     amount_idr: int | None = None
 
 
@@ -435,6 +436,7 @@ def portal_billing(
                 "paid": client.pms_setup_paid_at is not None,
             },
             "topup_min_idr": poketo.MIN_INVOICE_IDR,
+            "prepaid_terms": prepaid_terms(settings),
         },
         "recent_entries": [
             {
@@ -462,9 +464,10 @@ def portal_create_billing_invoice(
         raise HTTPException(status_code=503, detail="Billing is not configured on this deployment")
     settings = get_settings()
     tier = resolve_billing_tier(payload.tier, client.billing_tier)
+    months = resolve_prepaid_months(settings, payload.months) if payload.kind == "subscription" else 1
     amount = payload.amount_idr
     if amount is None and payload.kind == "subscription":
-        amount = subscription_price_idr(settings, tier)
+        amount = subscription_price_idr(settings, tier, months)
     if amount is None and payload.kind == "pms_setup":
         amount = settings.billing_pms_setup_price_idr
     if amount is None or amount < poketo.MIN_INVOICE_IDR:
@@ -479,6 +482,7 @@ def portal_create_billing_invoice(
             kind=payload.kind,
             amount_idr=amount,
             tier=tier,
+            months=months,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

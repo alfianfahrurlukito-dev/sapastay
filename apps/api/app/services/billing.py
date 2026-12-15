@@ -50,11 +50,43 @@ def resolve_billing_tier(value: str | None, fallback: str | None = None) -> str:
     return poketo.TIER_COMPLETE
 
 
-def subscription_price_idr(settings, tier: str) -> int:
-    """Default invoice amount for one subscription period of ``tier``."""
-    if tier == poketo.TIER_ESSENTIAL:
-        return settings.billing_essential_price_idr
-    return settings.billing_subscription_price_idr
+def subscription_price_idr(settings, tier: str, months: int = 1) -> int:
+    """Default invoice amount for ``months`` of ``tier``, with the prepaid
+    term's discount applied (a term outside the configured table invoices
+    as monthly)."""
+    monthly = (
+        settings.billing_essential_price_idr
+        if tier == poketo.TIER_ESSENTIAL
+        else settings.billing_subscription_price_idr
+    )
+    return poketo.prepaid_price_idr(monthly, months, settings.billing_prepaid_table.get(months, 0.0))
+
+
+def resolve_prepaid_months(settings, value: int | None, fallback: int = 1) -> int:
+    """The prepaid term named by ``value``, else ``fallback``, else monthly."""
+    table = settings.billing_prepaid_table
+    if value in table:
+        return value
+    if fallback in table:
+        return fallback
+    return 1
+
+
+def prepaid_terms(settings) -> list[dict]:
+    """The configured prepaid ladder for price listings: each term's months,
+    platform-fee discount percent, and per-month price per tier."""
+    table = settings.billing_prepaid_table
+    return [
+        {
+            "months": months,
+            "discount_percent": table[months],
+            "per_month_idr": {
+                poketo.TIER_ESSENTIAL: subscription_price_idr(settings, poketo.TIER_ESSENTIAL, months) // months,
+                poketo.TIER_COMPLETE: subscription_price_idr(settings, poketo.TIER_COMPLETE, months) // months,
+            },
+        }
+        for months in sorted(table)
+    ]
 
 
 def _as_aware(moment: datetime | None) -> datetime | None:
@@ -233,6 +265,7 @@ def apply_poketo_event(db: Session, *, event_id: str, data: dict) -> bool:
         return False
 
     invoice = None
+    months = 1
     reference_id = str(data.get("referenceId") or "")
     if reference_id:
         invoice = db.execute(
@@ -249,6 +282,7 @@ def apply_poketo_event(db: Session, *, event_id: str, data: dict) -> bool:
             return False
         client_id, agency_id = invoice.client_id, invoice.agency_id
         kind, tier_value = invoice.kind, invoice.tier
+        months = invoice.months or 1
     else:
         metadata = data.get("metadata") or {}
         try:
@@ -279,22 +313,22 @@ def apply_poketo_event(db: Session, *, event_id: str, data: dict) -> bool:
         start = _as_aware(client.subscription_expires_at)
         if start is None or start <= now:
             start = _trial_end(client) if trial_active(client, now) else None
-        client.subscription_expires_at = poketo.subscription_expiry_after(
-            start, settings.billing_subscription_months, now
-        )
-        # Grant this period's AI credit on top of any still-live remainder;
-        # an expired leftover is discarded rather than resurrected. The
-        # credit expires with the (possibly stacked) paid period.
+        # The recorded term settles the invoice: it extends access by its
+        # months (stacking onto a live period) and grants that many months
+        # of AI credit into one bucket expiring with the paid period. The
+        # deployment's monthly dial only prices new invoices.
+        client.subscription_expires_at = poketo.subscription_expiry_after(start, months, now)
         live_credit, _ = effective_ai_credit(client, now)
         granted = poketo.tier_credit_idr(
             tier,
             amount,
             essential_credit_idr=settings.billing_essential_credit_idr,
             complete_credit_idr=settings.billing_complete_credit_idr,
+            months=months,
         )
         client.ai_credit_balance_idr = live_credit + granted
         client.ai_credit_expires_at = client.subscription_expires_at
-        note += f"; {tier} plan: platform Rp{amount - granted:,}, AI credit Rp{granted:,}"
+        note += f"; {tier} plan x{months}mo: platform Rp{amount - granted:,}, AI credit Rp{granted:,}"
     elif kind == "pms_setup":
         client.pms_setup_paid_at = now
         note += "; PMS setup fee (no wallet credit)"
@@ -330,6 +364,7 @@ def create_invoice(
     customer_email: str = "",
     customer_phone: str = "",
     tier: str | None = None,
+    months: int = 1,
 ) -> dict:
     """Create a Poketo invoice for this client and record it locally first
     (keyed by the ``referenceId`` sent to Poketo).
@@ -342,9 +377,11 @@ def create_invoice(
     if not billing_configured():
         raise RuntimeError("Billing is not configured on this deployment")
     resolved_tier = resolve_billing_tier(tier, client.billing_tier) if kind == "subscription" else None
+    resolved_months = months if kind == "subscription" else 1
     titles = {
         "topup": "Wallet top-up",
-        "subscription": f"{resolved_tier} subscription",
+        "subscription": f"{resolved_tier} subscription"
+        + (f" x{resolved_months} months" if resolved_months > 1 else ""),
         "pms_setup": "PMS setup",
     }
     reference_id = f"ol-{kind[:4]}-{client.id.hex[:8]}-{uuid.uuid4().hex[:12]}"
@@ -355,6 +392,7 @@ def create_invoice(
     }
     if resolved_tier is not None:
         metadata["tier"] = resolved_tier
+        metadata["months"] = resolved_months
     db.add(
         PaymentInvoice(
             id=new_uuid(),
@@ -363,6 +401,7 @@ def create_invoice(
             order_id=reference_id,
             kind=kind,
             tier=resolved_tier or "",
+            months=resolved_months,
             amount_idr=amount_idr,
             status="pending",
         )

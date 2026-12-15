@@ -7,6 +7,11 @@ import { api, messageFrom } from "@/lib/api";
 import { useLanguage, useT } from "@/lib/i18n";
 
 type PlanInfo = { price_idr: number; credit_idr: number; months: number };
+type PrepaidTerm = {
+  months: number;
+  discount_percent: number;
+  per_month_idr: { essential: number; complete: number };
+};
 type BillingEntry = { kind: string; amount_idr: number; tokens: number; note: string; created_at: string };
 type BillingSummary = {
   billing_configured: boolean;
@@ -26,6 +31,7 @@ type BillingSummary = {
     complete: PlanInfo;
     pms_setup: { price_idr: number; paid: boolean };
     topup_min_idr: number;
+    prepaid_terms?: PrepaidTerm[];
   };
   recent_entries: BillingEntry[];
 };
@@ -49,6 +55,7 @@ export function BillingView({ slug }: { slug: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [amount, setAmount] = useState("100000");
+  const [months, setMonths] = useState(1);
 
   const load = useCallback(() => api<BillingSummary>(`/portal/${slug}/billing`), [slug]);
   useEffect(() => {
@@ -66,7 +73,7 @@ export function BillingView({ slug }: { slug: string }) {
     : kind === "ai_debit" ? t("portal.billing.kindAiDebit")
     : t("portal.billing.kindOther");
 
-  async function pay(payload: { kind: string; tier?: string; amount_idr?: number }, key: string) {
+  async function pay(payload: { kind: string; tier?: string; months?: number; amount_idr?: number }, key: string) {
     setBusy(key); setError("");
     try {
       const res = await api<{ payment_url: string | null }>(`/portal/${slug}/billing/invoices`, {
@@ -86,18 +93,40 @@ export function BillingView({ slug }: { slug: string }) {
 
   const amountValue = Number(amount.replace(/[^\d]/g, ""));
   const topupValid = Number.isFinite(amountValue) && amountValue >= data.plans.topup_min_idr;
+  // The prepaid ladder the backend sends; monthly is always offered so an
+  // older deployment without the ladder still renders.
+  const terms: PrepaidTerm[] = data.plans.prepaid_terms?.length
+    ? data.plans.prepaid_terms
+    : [{ months: 1, discount_percent: 0, per_month_idr: { essential: data.plans.essential.price_idr, complete: data.plans.complete.price_idr } }];
+  const term = terms.find((candidate) => candidate.months === months) ?? terms[0];
+  const termLabel = (value: number) =>
+    value === 1 ? t("portal.billing.month1") : t("portal.billing.monthsMany", { months: String(value) });
   const planCard = (key: "essential" | "complete") => {
     const plan = data.plans[key];
     const isCurrent = data.billing_tier === key && data.subscription_expires_at !== null;
+    const termTotal = Math.round(term.per_month_idr[key] * term.months);
+    const termCredit = plan.credit_idr * term.months;
     return (
       <div className="report-card" key={key}>
         <h3>{key === "essential" ? t("portal.billing.essential") : t("portal.billing.complete")}</h3>
-        <p><strong>{rupiah(plan.price_idr)}</strong></p>
-        <p>{plan.months === 1
+        <div className="report-selects">
+          {terms.map((candidate) => (
+            <button type="button" key={candidate.months}
+              className={candidate.months === term.months ? "button primary" : "button"}
+              onClick={() => setMonths(candidate.months)}>
+              {candidate.discount_percent > 0
+                ? `${termLabel(candidate.months)} · −${candidate.discount_percent}%`
+                : termLabel(candidate.months)}
+            </button>
+          ))}
+        </div>
+        <p><strong>{rupiah(termTotal)}</strong>
+          {term.months > 1 ? ` · ${rupiah(term.per_month_idr[key])}/bln` : ""}</p>
+        <p>{term.months === 1
           ? t("portal.billing.planIncludes", { credit: rupiah(plan.credit_idr).replace(/^Rp\s?/, "") })
-          : t("portal.billing.planIncludesMany", { credit: rupiah(plan.credit_idr).replace(/^Rp\s?/, ""), months: String(plan.months) })}</p>
+          : t("portal.billing.planIncludesMany", { credit: rupiah(termCredit).replace(/^Rp\s?/, ""), months: String(term.months) })}</p>
         <button type="button" className="button primary" disabled={!data.billing_configured || busy !== ""}
-          onClick={() => pay({ kind: "subscription", tier: key }, key)}>
+          onClick={() => pay({ kind: "subscription", tier: key, months: term.months }, key)}>
           {busy === key ? <LoaderCircle className="spin" size={15} /> : null}
           {isCurrent ? t("portal.billing.renew") : t("portal.billing.subscribe")}
         </button>

@@ -18,7 +18,9 @@ from ..services.billing import (
     billing_configured,
     create_invoice,
     effective_ai_credit,
+    prepaid_terms,
     resolve_billing_tier,
+    resolve_prepaid_months,
     trial_active,
     trial_days_left,
     subscription_price_idr,
@@ -37,6 +39,9 @@ class InvoiceCreate(BaseModel):
     kind: Literal["topup", "subscription", "pms_setup"] = "topup"
     # Billing tier for subscription invoices; defaults to the client's tier.
     tier: Literal["essential", "complete"] | None = None
+    # Prepaid term in months for subscriptions (1 = monthly); a term outside
+    # the deployment's ladder invoices as monthly.
+    months: int = 1
     # Whole rupiah. Required for topups (minimum Rp10,000 on this deployment);
     # subscriptions and the PMS setup fee default to the deployment's
     # configured prices.
@@ -70,9 +75,10 @@ def create_billing_invoice(
         raise HTTPException(status_code=503, detail="Billing is not configured on this deployment")
     settings = get_settings()
     tier = resolve_billing_tier(payload.tier, client.billing_tier)
+    months = resolve_prepaid_months(settings, payload.months) if payload.kind == "subscription" else 1
     amount = payload.amount_idr
     if amount is None and payload.kind == "subscription":
-        amount = subscription_price_idr(settings, tier)
+        amount = subscription_price_idr(settings, tier, months)
     if amount is None and payload.kind == "pms_setup":
         amount = settings.billing_pms_setup_price_idr
     if amount is None or amount < poketo.MIN_INVOICE_IDR:
@@ -90,6 +96,7 @@ def create_billing_invoice(
             customer_email=payload.customer_email,
             customer_phone=payload.customer_phone,
             tier=tier,
+            months=months,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -98,6 +105,7 @@ def create_billing_invoice(
         "payment_url": invoice.get("redirect_url") or invoice.get("paymentUrl") or invoice.get("payment_url"),
         "status": "pending",
         "amount_idr": amount,
+        "months": months,
         "reference_id": invoice.get("order_id"),
     }
 
@@ -124,6 +132,7 @@ def client_balance(
         "ai_credit_balance_idr": ai_credit_balance_idr,
         "ai_credit_expires_at": ai_credit_expires_at,
         "subscription_expires_at": client.subscription_expires_at,
+        "prepaid_terms": prepaid_terms(get_settings()),
         "trial_ends_at": client.trial_ends_at,
         "trial_active": trial_active(client),
         "trial_days_left": trial_days_left(client),

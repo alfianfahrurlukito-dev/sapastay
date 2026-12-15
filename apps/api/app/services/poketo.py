@@ -73,15 +73,25 @@ def tier_credit_idr(
     *,
     essential_credit_idr: int,
     complete_credit_idr: int,
+    months: int = 1,
 ) -> int:
     """AI credit granted by one subscription payment of ``amount_idr``.
 
-    The rest of the invoice amount is the platform fee and is not credited to
-    any client balance. The granted credit never exceeds what was paid (a
-    discounted invoice cannot mint more credit than its amount), and an
-    unknown or missing tier falls back to the complete tier's credit."""
-    configured = essential_credit_idr if tier == TIER_ESSENTIAL else complete_credit_idr
+    A prepaid term grants its months of credit at once into one bucket that
+    expires with the paid period. The rest of the invoice amount is the
+    platform fee and is not credited to any client balance. The granted
+    credit never exceeds what was paid (a discounted invoice cannot mint
+    more credit than its amount), and an unknown or missing tier falls back
+    to the complete tier's credit."""
+    per_month = essential_credit_idr if tier == TIER_ESSENTIAL else complete_credit_idr
+    configured = per_month * max(months, 1)
     return max(0, min(configured, amount_idr))
+
+
+def prepaid_price_idr(monthly_price_idr: int, months: int, discount_percent: float) -> int:
+    """Invoice amount for ``months`` of a tier, with the term's discount."""
+    discount = 1.0 - max(discount_percent, 0.0) / 100.0
+    return max(MIN_INVOICE_IDR, math.ceil(monthly_price_idr * months * discount))
 
 
 def split_usage_debit(amount_idr: int, available_credit_idr: int) -> tuple[int, int]:

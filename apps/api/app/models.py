@@ -737,6 +737,8 @@ class PaymentInvoice(Base):
     order_id: Mapped[str] = mapped_column(String(60))
     kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | pms_setup
     tier: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    # Prepaid term in months for subscription invoices (1 = monthly).
+    months: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     amount_idr: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
     provider_transaction_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
