@@ -3,13 +3,16 @@
 Additive: ``payment_invoices.months`` records how many months a subscription
 invoice prepaid for (1 = the historical monthly invoice), so a settled
 webhook extends the client's access and grants its AI credit for the whole
-term regardless of the deployment's current dials."""
+term regardless of the deployment's current dials.
+
+Numbered 0072 because 0070_facility_hours / 0071_oauth_state_portal_actor
+landed in parallel against the same 0069 parent."""
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0070_payment_invoice_months"
-down_revision = "0069_hotel_pricing_policy"
+revision = "0072_payment_invoice_months"
+down_revision = "0071_oauth_state_portal_actor"
 branch_labels = None
 depends_on = None
 
