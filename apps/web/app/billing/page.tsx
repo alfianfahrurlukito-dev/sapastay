@@ -96,9 +96,19 @@ function StatusPill({ status, t }: { status: string; t: ReturnType<typeof useT> 
     paused: "pill red",
     expired: "pill red",
   };
-  const key: I18nKey = (STATUS_ORDER as readonly string[]).includes(status)
-    ? (`billing.status.${status}` as I18nKey)
-    : "billing.status.credit";
+  // The API reports snake_case statuses; the dicts key them in camelCase
+  // (hand_billed -> handBilled), and lookup throws on a missing key. Keyed by
+  // the STATUS_ORDER union so a new status without a dict entry fails the
+  // type-check instead of crashing the page at runtime.
+  const keyByStatus: Record<(typeof STATUS_ORDER)[number], I18nKey> = {
+    trial: "billing.status.trial",
+    subscribed: "billing.status.subscribed",
+    credit: "billing.status.credit",
+    paused: "billing.status.paused",
+    hand_billed: "billing.status.handBilled",
+    expired: "billing.status.expired",
+  };
+  const key = status in keyByStatus ? keyByStatus[status as (typeof STATUS_ORDER)[number]] : "billing.status.credit";
   return <span className={variants[status] ?? "pill"}>{t(key)}</span>;
 }
 
