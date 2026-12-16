@@ -26,6 +26,7 @@ from ..services import webpush
 from ..services import poketo
 from ..services.billing import billing_configured, create_invoice, effective_ai_credit, prepaid_terms, resolve_billing_tier, resolve_prepaid_months, subscription_price_idr, trial_active, trial_days_left, ai_access
 from ..schemas import ConversationFacets, ConversationReportPage
+from ..schemas import PortalDashboardChannel, PortalDashboardMetric, PortalDashboardOut, PortalDashboardRecent
 from ..schemas import (
     ContactBlockOptions,
     ContactBlockUpdate,
@@ -2397,6 +2398,185 @@ def portal_conversations_facets(
         ad_body=None, ad_media_type=None, q=q,
     )
     return facets(db, filters)
+
+
+@router.get("/{slug}/dashboard", response_model=PortalDashboardOut)
+def portal_dashboard(
+    slug: str,
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    """The portal's home. Four headline numbers over the last 30 days, each with
+    its move against the 30 before; the freshest conversations; line health; and
+    where the traffic came from. Read-only, so every signed-in member sees it."""
+    window_end = now_utc()
+    window_start = window_end - timedelta(days=30)
+    prev_end = window_start
+    prev_start = prev_end - timedelta(days=30)
+    # Rehearsals by the agency stay out of everything, as in the reports.
+    conv_filters = [Conversation.client_id == client.id, Conversation.channel != PLAYGROUND]
+    # Imported archives did not start a case in this inbox, as in the reports.
+    conv_filters.append(or_(Conversation.social_channel_id.is_(None), exists(
+        select(Message.id).where(Message.conversation_id == Conversation.id,
+            Message.kind == "message", Message.is_historical.is_(False)).correlate(Conversation))))
+
+    def started_between(start, end):
+        return db.scalar(
+            select(func.count()).select_from(Conversation).where(
+                *conv_filters, Conversation.created_at >= start, Conversation.created_at < end
+            )
+        ) or 0
+
+    conversations = started_between(window_start, window_end)
+    conversations_prev = started_between(prev_start, prev_end)
+
+    sent_filters = [
+        *conv_filters,
+        Message.kind == "message",
+        Message.is_historical.is_(False),
+        Message.role == "assistant",
+    ]
+
+    def sent_between(start, end):
+        return db.scalar(
+            select(func.count())
+            .select_from(Message)
+            .join(Conversation, Message.conversation_id == Conversation.id)
+            .where(*sent_filters, Message.created_at >= start, Message.created_at < end)
+        ) or 0
+
+    messages_sent = sent_between(window_start, window_end)
+    messages_sent_prev = sent_between(prev_start, prev_end)
+
+    def active_between(start, end):
+        return db.scalar(
+            select(func.count(func.distinct(Conversation.contact_id)))
+            .select_from(Conversation)
+            .where(
+                *conv_filters,
+                Conversation.contact_id.is_not(None),
+                Conversation.created_at >= start,
+                Conversation.created_at < end,
+            )
+        ) or 0
+
+    active_contacts = active_between(window_start, window_end)
+    active_contacts_prev = active_between(prev_start, prev_end)
+
+    # A conversation "answered" when a reply of any kind followed it.
+    answered = db.scalar(
+        select(func.count()).select_from(Conversation).where(
+            *conv_filters,
+            Conversation.created_at >= window_start,
+            Conversation.created_at < window_end,
+            Conversation.first_reply_at.is_not(None),
+        )
+    ) or 0
+    response_rate = round(answered / conversations * 100, 1) if conversations else None
+    answered_prev = db.scalar(
+        select(func.count()).select_from(Conversation).where(
+            *conv_filters,
+            Conversation.created_at >= prev_start,
+            Conversation.created_at < prev_end,
+            Conversation.first_reply_at.is_not(None),
+        )
+    ) or 0
+    response_rate_prev = round(answered_prev / conversations_prev * 100, 1) if conversations_prev else None
+
+    # Delivery health over the WhatsApp API line, from Meta's receipts.
+    cloud_status_rows = db.execute(
+        select(Message.delivery_status, func.count())
+        .select_from(Message)
+        .join(Conversation, Message.conversation_id == Conversation.id)
+        .where(
+            *sent_filters,
+            Conversation.channel == "whatsapp_cloud",
+            Message.delivery_status.is_not(None),
+            Message.created_at >= window_start,
+            Message.created_at < window_end,
+        )
+        .group_by(Message.delivery_status)
+    ).all()
+    delivery_counts = {status: count for status, count in cloud_status_rows}
+    delivered_total = sum(delivery_counts.values())
+    delivery_rate = (
+        round((delivery_counts.get("delivered", 0) + delivery_counts.get("read", 0)) / delivered_total * 100, 1)
+        if delivered_total else None
+    )
+
+    channel_rows = db.execute(
+        select(Conversation.channel, func.count())
+        .select_from(Conversation)
+        .where(*conv_filters, Conversation.created_at >= window_start, Conversation.created_at < window_end)
+        .group_by(Conversation.channel)
+        .order_by(func.count().desc())
+        .limit(4)
+    ).all()
+    top_channels = [PortalDashboardChannel(channel=channel, conversations=count) for channel, count in channel_rows]
+
+    from ..models import SocialChannel
+    channels_total = db.scalar(
+        select(func.count()).select_from(SocialChannel).where(
+            SocialChannel.client_id == client.id, SocialChannel.is_enabled.is_(True))
+    ) or 0
+    channels_connected = db.scalar(
+        select(func.count()).select_from(SocialChannel).where(
+            SocialChannel.client_id == client.id, SocialChannel.is_enabled.is_(True), SocialChannel.status == "connected")
+    ) or 0
+    for model in (WhatsAppChannel, WhatsAppCloudChannel):
+        channels_total += db.scalar(
+            select(func.count()).select_from(model).where(model.client_id == client.id, model.is_enabled.is_(True))
+        ) or 0
+        channels_connected += db.scalar(
+            select(func.count()).select_from(model).where(
+                model.client_id == client.id, model.is_enabled.is_(True), model.status == "connected")
+        ) or 0
+
+    # The freshest conversations, open inboxes only; unread comes from the
+    # operator-read marker like the inbox list computes it.
+    recent_rows = db.scalars(
+        select(Conversation)
+        .options(selectinload(Conversation.messages))
+        .where(*conv_filters, Conversation.archived_at.is_(None), Conversation.status != "resolved")
+        .order_by(Conversation.updated_at.desc())
+        .limit(4)
+    ).all()
+    recent = []
+    for conversation in recent_rows:
+        last = next(
+            (m for m in reversed(conversation.messages) if m.kind == "message" and not m.is_historical),
+            None,
+        )
+        # Unread the way the inbox list reads it: nothing marked the
+        # conversation read, or the last message arrived after that mark.
+        read_at = conversation.operator_read_at
+        unread = read_at is None or (last is not None and last.created_at > read_at)
+        recent.append(PortalDashboardRecent(
+            id=conversation.id,
+            title=conversation.contact_name or conversation.title,
+            channel=conversation.channel,
+            preview=last.content[:140] if last else "",
+            unread=unread,
+            updated_at=conversation.updated_at,
+        ))
+
+    def metric(total: int, prev: int) -> PortalDashboardMetric:
+        growth = round((total - prev) / prev * 100, 1) if prev else None
+        return PortalDashboardMetric(total=total, growth_pct=growth)
+
+    return PortalDashboardOut(
+        conversations=metric(conversations, conversations_prev),
+        messages_sent=metric(messages_sent, messages_sent_prev),
+        active_contacts=metric(active_contacts, active_contacts_prev),
+        response_rate=PortalDashboardMetric(total=response_rate or 0, growth_pct=(
+            round((response_rate - response_rate_prev), 1)
+            if response_rate is not None and response_rate_prev is not None else None)),
+        recent=recent,
+        channels_total=channels_total,
+        channels_connected=channels_connected,
+        delivery_rate=delivery_rate,
+        top_channels=top_channels,
+    )
 
 
 @router.get("/{slug}/reports", dependencies=[Depends(require_permission(REPORTS_VIEW))], response_model=PortalReport)

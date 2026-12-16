@@ -97,3 +97,28 @@ export async function updateProfile(slug: string, data: HotelProfile): Promise<v
     body: JSON.stringify(data),
   });
 }
+
+export type PortalDashboardMetric = { total: number; growth_pct: number | null };
+export type PortalDashboardRecent = {
+  id: string;
+  title: string;
+  channel: string;
+  preview: string;
+  unread: boolean;
+  updated_at: string | null;
+};
+export type PortalDashboard = {
+  conversations: PortalDashboardMetric;
+  messages_sent: PortalDashboardMetric;
+  active_contacts: PortalDashboardMetric;
+  response_rate: PortalDashboardMetric;
+  recent: PortalDashboardRecent[];
+  channels_total: number;
+  channels_connected: number;
+  delivery_rate: number | null;
+  top_channels: { channel: string; conversations: number }[];
+};
+
+export async function fetchDashboard(slug: string): Promise<PortalDashboard> {
+  return api(`/portal/${slug}/dashboard`);
+}

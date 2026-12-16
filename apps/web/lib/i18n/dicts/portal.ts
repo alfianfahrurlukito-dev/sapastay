@@ -4,6 +4,27 @@ const en = {
     loading: "Loading portal…",
     unavailable: "Portal not available",
   },
+  dashboard: {
+    card: {
+      conversations: "Total conversations",
+      messages_sent: "Messages sent",
+      active_contacts: "Active contacts",
+      response_rate: "Response rate",
+    },
+    recent: {
+      title: "Recent conversations",
+      view_all: "View all conversations",
+      empty: "No conversations yet",
+    },
+    right: {
+      channel_health: "Channel health",
+      connected: "Connected",
+      systems_ok: "All systems operational",
+      delivery: "Message delivery",
+      delivery_rate: "Delivery rate",
+      top_channels: "Top channels",
+    },
+  },
   access: {
     secureBadge: "Secure client portal",
     eyebrow: "Client portal",
@@ -579,6 +600,7 @@ const en = {
   },
   inbox: {
     nav: {
+      dashboard: "Dashboard",
       inbox: "Inbox",
       contacts: "Contacts",
       teams: "Teams",
@@ -728,6 +750,27 @@ const es: typeof en = {
   loader: {
     loading: "Cargando portal…",
     unavailable: "Portal no disponible",
+  },
+  dashboard: {
+    card: {
+      conversations: "Conversaciones totales",
+      messages_sent: "Mensajes enviados",
+      active_contacts: "Contactos activos",
+      response_rate: "Tasa de respuesta",
+    },
+    recent: {
+      title: "Conversaciones recientes",
+      view_all: "Ver todas las conversaciones",
+      empty: "Aún sin conversaciones",
+    },
+    right: {
+      channel_health: "Salud del canal",
+      connected: "Conectado",
+      systems_ok: "Todo operativo",
+      delivery: "Entrega de mensajes",
+      delivery_rate: "Tasa de entrega",
+      top_channels: "Canales principales",
+    },
   },
   access: {
     secureBadge: "Portal seguro de cliente",
@@ -1304,6 +1347,7 @@ const es: typeof en = {
   },
   inbox: {
     nav: {
+      dashboard: "Panel",
       inbox: "Bandeja de entrada",
       contacts: "Contactos",
       teams: "Equipos",

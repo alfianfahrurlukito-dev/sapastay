@@ -964,6 +964,48 @@ class PortalReport(BaseModel):
     by_agent: list[ReportAgentRow]
 
 
+class PortalDashboardMetric(BaseModel):
+    """One headline number on the portal's home: the current window's total and
+    how it moved against the window before (None when there is no base to
+    compare with, so the UI shows no arrow instead of a made-up figure)."""
+
+    total: int = 0
+    # A percentage; may be fractional. None when the previous window was empty.
+    growth_pct: float | None = None
+
+
+class PortalDashboardRecent(BaseModel):
+    id: uuid.UUID
+    title: str
+    channel: str
+    preview: str = ""
+    unread: bool = False
+    updated_at: datetime | None = None
+
+
+class PortalDashboardChannel(BaseModel):
+    channel: str
+    conversations: int
+
+
+class PortalDashboardOut(BaseModel):
+    """The portal's home: four headline numbers over the last 30 days, the freshest
+    conversations, how the lines are doing, and where the traffic came from."""
+
+    conversations: PortalDashboardMetric
+    messages_sent: PortalDashboardMetric
+    active_contacts: PortalDashboardMetric
+    # ``total`` is the share of conversations that got a first reply, as a percentage.
+    response_rate: PortalDashboardMetric
+    recent: list[PortalDashboardRecent]
+    channels_total: int = 0
+    channels_connected: int = 0
+    # Share of outgoing WhatsApp Cloud messages Meta accepted, percentage; None
+    # when no message carried a delivery status yet.
+    delivery_rate: float | None = None
+    top_channels: list[PortalDashboardChannel]
+
+
 class TemplateWebhookOut(BaseModel):
     id: uuid.UUID
     name: str
