@@ -17,6 +17,7 @@ const navigation: { href: string; labelKey: I18nKey; icon: typeof LayoutDashboar
   { href: "/agents", labelKey: "nav.agents", icon: Bot },
   { href: "/inbox", labelKey: "nav.inbox", icon: Inbox },
   { href: "/reports", labelKey: "nav.reports", icon: BarChart3 },
+  { href: "/billing", labelKey: "nav.billing", icon: Wallet },
 ];
 // Settings closes the list, after whatever a deployment adds.
 const settingsEntry = { href: "/settings", labelKey: "nav.settings" as I18nKey, icon: Settings };

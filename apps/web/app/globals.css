@@ -1995,6 +1995,14 @@ input:focus, textarea:focus, select:focus, .phone-input:focus-within { border-co
 .mcp-tool-row .pill { min-height: 18px; padding: 0 6px; font-size: 11px; }
 .pill.red { color: var(--red-text); border-color: var(--red-line); background: var(--red-soft); }
 .pill.green { color: var(--green-text); border-color: var(--green-line); background: var(--green-soft); }
+.pill.amber { color: var(--amber-text, #92600a); border-color: var(--amber-line, #ecd9b0); background: var(--amber-soft, #fdf4e3); }
+
+/* Billing overview: clickable status chips (pill + count) and the row of them. */
+.chip-row { padding: 4px 14px 14px; display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { padding: 6px 8px 6px 10px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; font: inherit; }
+.chip:hover { border-color: var(--line-strong); }
+.chip.active { border-color: var(--accent-line); background: var(--accent-soft); }
+.chip strong { font-size: 13px; font-variant-numeric: tabular-nums; }
 .sources span.tool-error { color: var(--red); border-color: var(--red-line); background: var(--red-soft); }
 .tool-error-details { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
 .tool-error-details small { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 9px; color: var(--red-text); background: var(--red-soft); border: 1px solid var(--red-line); border-radius: 7px; font-size: 12px; line-height: 1.5; word-break: break-word; }

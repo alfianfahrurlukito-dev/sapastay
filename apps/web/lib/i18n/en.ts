@@ -15,6 +15,7 @@ import { tools } from "./dicts/tools";
 import { reports } from "./dicts/reports";
 import { phone } from "./dicts/phone";
 import { telegram } from "./dicts/telegram";
+import { billing } from "./dicts/billing";
 
 export const en = {
   ...core.en,
@@ -31,6 +32,7 @@ export const en = {
   reports: reports.en,
   phone: phone.en,
   telegram: telegram.en,
+  billing: billing.en,
 };
 
 export type Dictionary = typeof en;

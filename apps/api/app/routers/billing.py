@@ -1,6 +1,7 @@
 import json
 import logging
 import uuid
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -11,9 +12,10 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import Client, LedgerEntry, User
+from ..models import Client, LedgerEntry, PaymentInvoice, User, now_utc
 from ..services import poketo
 from ..services.billing import (
+    ai_access,
     apply_poketo_event,
     billing_configured,
     create_invoice,
@@ -148,6 +150,175 @@ def client_balance(
             }
             for entry in entries
         ],
+    }
+
+
+def _as_aware(moment):
+    """Naive timestamps (older rows, SQLite) read as UTC."""
+    from datetime import timezone
+
+    if moment is not None and moment.tzinfo is None:
+        return moment.replace(tzinfo=timezone.utc)
+    return moment
+
+
+def _client_status(client: Client, moment) -> str:
+    """A single, operator-readable billing state for the admin overview.
+
+    Paused means the AI gate closed (trial over, period over, money empty);
+    everything else names what keeps the client running."""
+    if client.trial_ends_at is None and client.subscription_expires_at is None:
+        # No trial and no paid period ever: billed by hand outside the app.
+        return "hand_billed"
+    can_answer, _reason = ai_access(client, moment)
+    if not can_answer:
+        return "paused"
+    if trial_active(client, moment):
+        return "trial"
+    paid_until = _as_aware(client.subscription_expires_at)
+    if paid_until is not None and paid_until > moment:
+        return "subscribed"
+    return "credit"
+
+
+@router.get("/overview")
+def billing_overview(
+    days: int = 180,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Agency-wide billing picture for the admin dashboard: every client's
+    trial/subscription state, the Poketo revenue, and the newest invoices.
+    Read-only; scoped to the caller's agency."""
+    agency_id = user.agency_id
+    moment = now_utc()
+    settings = get_settings()
+
+    clients = db.execute(
+        select(Client).where(Client.agency_id == agency_id).order_by(Client.name)
+    ).scalars().all()
+
+    counts = {"trial": 0, "subscribed": 0, "paused": 0, "hand_billed": 0, "credit": 0, "expired": 0}
+    trial_soon = 0
+    clients_out = []
+    paid_until_values: dict = {}
+    for client in clients:
+        status = _client_status(client, moment)
+        counts[status] = counts.get(status, 0) + 1
+        days_left = trial_days_left(client, moment)
+        if status == "trial" and days_left <= 3:
+            trial_soon += 1
+        credit, credit_expires = effective_ai_credit(client, moment)
+        paid_until = _as_aware(client.subscription_expires_at)
+        last_paid = None
+        clients_out.append(
+            {
+                "id": str(client.id),
+                "name": client.name,
+                "status": status,
+                "billing_tier": resolve_billing_tier(client.billing_tier),
+                "trial_ends_at": client.trial_ends_at,
+                "trial_days_left": days_left,
+                "subscription_expires_at": client.subscription_expires_at,
+                "wallet_balance_idr": client.wallet_balance_idr or 0,
+                "ai_credit_balance_idr": credit,
+                "ai_credit_expires_at": credit_expires,
+                "pms_setup_paid_at": client.pms_setup_paid_at,
+            }
+        )
+        if paid_until is not None:
+            paid_until_values[client.id] = (client, paid_until)
+
+    # Poketo revenue: every invoice this agency created, settled or not.
+    invoices = db.execute(
+        select(PaymentInvoice)
+        .where(PaymentInvoice.agency_id == agency_id)
+        .order_by(PaymentInvoice.created_at.desc())
+    ).scalars().all()
+    client_names = {client.id: client.name for client in clients}
+
+    paid_total = 0
+    pending_total = 0
+    by_kind_paid: dict[str, int] = {}
+    by_tier_paid: dict[str, int] = {}
+    by_kind_pending: dict[str, int] = {}
+    for invoice in invoices:
+        if invoice.status == "paid":
+            paid_total += invoice.amount_idr
+            by_kind_paid[invoice.kind] = by_kind_paid.get(invoice.kind, 0) + invoice.amount_idr
+            if invoice.kind == "subscription" and invoice.tier:
+                by_tier_paid[invoice.tier] = by_tier_paid.get(invoice.tier, 0) + invoice.amount_idr
+        else:
+            pending_total += invoice.amount_idr
+            by_kind_pending[invoice.kind] = by_kind_pending.get(invoice.kind, 0) + invoice.amount_idr
+
+    # Monthly collected revenue over the window, zero-filled, newest last.
+    months: list[dict] = []
+    bucket: dict[str, int] = {}
+    for invoice in invoices:
+        if invoice.status != "paid" or invoice.paid_at is None:
+            continue
+        stamp = _as_aware(invoice.paid_at).strftime("%Y-%m")
+        bucket[stamp] = bucket.get(stamp, 0) + invoice.amount_idr
+    today = moment.date().replace(day=1)
+    for _ in range(6):
+        key = today.strftime("%Y-%m")
+        months.append({"month": key, "amount_idr": bucket.get(key, 0)})
+        today = (today - timedelta(days=1)).replace(day=1)
+    months.reverse()
+
+    recent_invoices = [
+        {
+            "id": str(invoice.id),
+            "client_id": str(invoice.client_id),
+            "client_name": client_names.get(invoice.client_id, ""),
+            "kind": invoice.kind,
+            "tier": invoice.tier,
+            "months": invoice.months,
+            "amount_idr": invoice.amount_idr,
+            "status": invoice.status,
+            "created_at": invoice.created_at,
+            "paid_at": invoice.paid_at,
+        }
+        for invoice in invoices[:12]
+    ]
+
+    # Clients with a live paid period, soonest to end first, for "renewals due".
+    renewals = [
+        {
+            "client_id": str(client.id),
+            "client_name": client.name,
+            "billing_tier": resolve_billing_tier(client.billing_tier),
+            "subscription_expires_at": client.subscription_expires_at,
+        }
+        for client, paid_until in sorted(paid_until_values.values(), key=lambda pair: pair[1])
+        if paid_until > moment
+    ][:8]
+
+    return {
+        "billing_configured": billing_configured(),
+        "today": moment,
+        "clients_total": len(clients),
+        "counts": counts,
+        "trial_ending_soon": trial_soon,
+        "revenue": {
+            "paid_total_idr": paid_total,
+            "pending_total_idr": pending_total,
+            "paid_count": sum(1 for i in invoices if i.status == "paid"),
+            "pending_count": sum(1 for i in invoices if i.status != "paid"),
+            "by_kind_paid": by_kind_paid,
+            "by_kind_pending": by_kind_pending,
+            "by_tier_paid": by_tier_paid,
+            "monthly": months,
+        },
+        "plans": {
+            "essential": {"price_idr": settings.billing_essential_price_idr, "credit_idr": settings.billing_essential_credit_idr},
+            "complete": {"price_idr": settings.billing_subscription_price_idr, "credit_idr": settings.billing_complete_credit_idr},
+            "prepaid_terms": prepaid_terms(settings),
+        },
+        "renewals_due": renewals,
+        "clients": clients_out,
+        "recent_invoices": recent_invoices,
     }
 
 

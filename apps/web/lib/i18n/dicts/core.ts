@@ -91,6 +91,7 @@ const en = {
     inbox: "Inbox",
     reports: "Reports",
     settings: "Settings",
+    billing: "Billing",
   },
   shell: {
     loading: "Loading OpenLivery…",
@@ -273,6 +274,7 @@ const es: typeof en = {
     inbox: "Bandeja de entrada",
     reports: "Reportes",
     settings: "Configuración",
+    billing: "Facturación",
   },
   shell: {
     loading: "Cargando OpenLivery…",
