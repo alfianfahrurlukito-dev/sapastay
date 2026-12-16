@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/lib/pq v1.12.3
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
-	go.mau.fi/whatsmeow v0.0.0-20261209130540-c9d56b97bb4c
+	go.mau.fi/whatsmeow v0.0.0-20261216130540-c9d56b97bb4c
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.57.0
 )
