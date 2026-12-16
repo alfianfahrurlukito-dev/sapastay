@@ -16,6 +16,7 @@ from ..models import Client, LedgerEntry, PaymentInvoice, User, now_utc
 from ..services import poketo
 from ..services.billing import (
     ai_access,
+    apply_manual_subscription,
     apply_poketo_event,
     billing_configured,
     create_invoice,
@@ -51,6 +52,17 @@ class InvoiceCreate(BaseModel):
     customer_name: str = ""
     customer_email: str = ""
     customer_phone: str = ""
+
+
+class ManualSubscriptionCreate(BaseModel):
+    # A subscription the client paid outside Poketo (transfer, cash), recorded
+    # by an agency admin. Tier defaults to the client's current tier; the term
+    # follows the deployment's prepaid ladder; amount defaults to the plan
+    # price for the term and can be lowered for negotiated payments.
+    tier: Literal["essential", "complete"] | None = None
+    months: int = 1
+    amount_idr: int | None = None
+    note: str = ""
 
 
 def _own_client(db: Session, user: User, client_id: uuid.UUID) -> Client:
@@ -150,6 +162,54 @@ def client_balance(
             }
             for entry in entries
         ],
+    }
+
+
+@router.post("/clients/{client_id}/manual-subscription")
+def manual_subscription(
+    client_id: uuid.UUID,
+    payload: ManualSubscriptionCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Record a subscription paid outside Poketo and grant it immediately.
+
+    The client paid by transfer or cash; the admin records the amount and
+    the plan is extended with its AI credit in the same call, following the
+    same stacking and trial rules as a settled Poketo invoice. The payment
+    lands in the agency revenue overview like any other paid invoice."""
+    client = _own_client(db, user, client_id)
+    settings = get_settings()
+    tier = resolve_billing_tier(payload.tier, client.billing_tier)
+    months = resolve_prepaid_months(settings, payload.months)
+    amount = payload.amount_idr
+    if amount is None:
+        amount = subscription_price_idr(settings, tier, months)
+    if amount < 0:
+        raise HTTPException(status_code=422, detail="amount_idr cannot be negative")
+    result = apply_manual_subscription(
+        db,
+        client=client,
+        tier=tier,
+        months=months,
+        amount_idr=amount,
+        note_text=payload.note,
+        actor_label=f"{user.name} <{user.email}>",
+    )
+    db.commit()
+    ai_credit_balance_idr, ai_credit_expires_at = effective_ai_credit(client)
+    return {
+        "client_id": str(client.id),
+        "invoice_id": result["invoice"].order_id,
+        "status": "paid",
+        "billing_tier": result["tier"],
+        "months": result["months"],
+        "amount_idr": amount,
+        "granted_ai_credit_idr": result["granted_ai_credit_idr"],
+        "subscription_expires_at": client.subscription_expires_at,
+        "ai_credit_balance_idr": ai_credit_balance_idr,
+        "ai_credit_expires_at": ai_credit_expires_at,
+        "wallet_balance_idr": client.wallet_balance_idr,
     }
 
 

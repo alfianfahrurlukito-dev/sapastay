@@ -675,3 +675,116 @@ def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authent
     assert calls["kind"] == "subscription"
     assert calls["tier"] == "essential"
     assert calls["amount_idr"] == get_settings().billing_essential_price_idr
+
+
+# --- Manual subscription recorded by an agency admin ---
+
+
+def _login_agency(http_client, agency_id):
+    email = f"admin-{new_uuid().hex[:8]}@example.com"
+    with TestingSession() as db:
+        db.add(User(
+            agency_id=agency_id, name="Agency Admin", email=email,
+            password_hash=hash_password("contrasena-segura"), role="admin",
+        ))
+        db.commit()
+    response = http_client.post(
+        "/api/auth/login", json={"email": email, "password": "contrasena-segura"},
+    )
+    assert response.status_code == 200
+    return email
+
+
+def _expiry(body):
+    return datetime.fromisoformat(body["subscription_expires_at"])
+
+
+def test_manual_subscription_extends_grants_and_records_invoice(client):
+    client_id, agency_id = _seed_client(tier="essential")
+    _login_agency(client, agency_id)
+    settings = get_settings()
+
+    response = client.post(
+        f"/api/billing/clients/{client_id}/manual-subscription",
+        json={"tier": "essential", "months": 3, "note": "Transfer BCA 16 Dec"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    expected_amount = billing.subscription_price_idr(settings, "essential", 3)
+    assert body["billing_tier"] == "essential"
+    assert body["months"] == 3
+    assert body["amount_idr"] == expected_amount
+    assert body["granted_ai_credit_idr"] == settings.billing_essential_credit_idr * 3
+    assert body["ai_credit_balance_idr"] == settings.billing_essential_credit_idr * 3
+    first_expiry = _expiry(body)
+    assert first_expiry > now_utc() + timedelta(days=89)
+
+    with TestingSession() as db:
+        invoice = db.query(PaymentInvoice).filter_by(client_id=client_id).one()
+        assert invoice.kind == "subscription"
+        assert invoice.status == "paid"
+        assert invoice.provider_transaction_id == "manual"
+        assert invoice.tier == "essential"
+        assert invoice.months == 3
+        assert invoice.paid_at is not None
+        entries = _ledger(db, client_id)
+        assert len(entries) == 1
+        assert entries[0].kind == "subscription"
+        assert entries[0].amount_idr == expected_amount
+        assert entries[0].reference.startswith("manual:")
+        assert "Transfer BCA 16 Dec" in entries[0].note
+
+    # A second record stacks onto the live period and switches the tier.
+    response = client.post(
+        f"/api/billing/clients/{client_id}/manual-subscription",
+        json={"tier": "complete", "months": 1, "amount_idr": 299_000},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["billing_tier"] == "complete"
+    assert _expiry(body) > first_expiry + timedelta(days=27)
+    assert body["ai_credit_balance_idr"] == (
+        settings.billing_essential_credit_idr * 3 + settings.billing_complete_credit_idr
+    )
+
+
+def test_manual_subscription_during_trial_starts_after_trial(client):
+    trial_end = now_utc() + timedelta(days=10)
+    client_id, agency_id = _seed_client(tier="essential", trial_ends_at=trial_end)
+    _login_agency(client, agency_id)
+
+    response = client.post(
+        f"/api/billing/clients/{client_id}/manual-subscription", json={"months": 1},
+    )
+    assert response.status_code == 200
+    expected = poketo.subscription_expiry_after(trial_end, 1, now_utc())
+    assert abs((_expiry(response.json()) - expected).total_seconds()) < 2
+
+
+def test_manual_subscription_caps_granted_credit_at_amount_paid(client):
+    client_id, agency_id = _seed_client(tier="complete")
+    _login_agency(client, agency_id)
+
+    response = client.post(
+        f"/api/billing/clients/{client_id}/manual-subscription",
+        json={"tier": "complete", "months": 1, "amount_idr": 40_000},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["granted_ai_credit_idr"] == 40_000
+    assert body["ai_credit_balance_idr"] == 40_000
+
+
+def test_manual_subscription_is_scoped_to_the_callers_agency(client):
+    client_id, _agency_id = _seed_client(tier="essential")
+    with TestingSession() as db:
+        other = Agency(name="Other agency", slug=f"other-{new_uuid().hex[:8]}")
+        db.add(other)
+        db.commit()
+        other_id = other.id
+    _login_agency(client, other_id)
+
+    response = client.post(
+        f"/api/billing/clients/{client_id}/manual-subscription", json={"months": 1},
+    )
+    assert response.status_code == 404

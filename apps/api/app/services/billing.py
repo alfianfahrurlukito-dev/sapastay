@@ -84,6 +84,10 @@ def prepaid_terms(settings) -> list[dict]:
                 poketo.TIER_ESSENTIAL: subscription_price_idr(settings, poketo.TIER_ESSENTIAL, months) // months,
                 poketo.TIER_COMPLETE: subscription_price_idr(settings, poketo.TIER_COMPLETE, months) // months,
             },
+            "total_idr": {
+                poketo.TIER_ESSENTIAL: subscription_price_idr(settings, poketo.TIER_ESSENTIAL, months),
+                poketo.TIER_COMPLETE: subscription_price_idr(settings, poketo.TIER_COMPLETE, months),
+            },
         }
         for months in sorted(table)
     ]
@@ -245,6 +249,98 @@ def register_billing_hook() -> None:
     register_usage_hook(debit_usage)
 
 
+def _grant_subscription(client: Client, *, tier: str, months: int, amount_idr: int, now) -> int:
+    """Extend the paid period by ``months`` and grant the plan's AI credit.
+
+    A still-running free trial sets the start, so paying early never burns
+    the remaining trial days; a live paid period stacks instead. The term
+    grants its months of AI credit at once into one bucket expiring with
+    the paid period; live credit from the previous period carries over.
+    Returns the granted credit (never more than what was paid)."""
+    settings = get_settings()
+    client.billing_tier = tier
+    start = _as_aware(client.subscription_expires_at)
+    if start is None or start <= now:
+        start = _trial_end(client) if trial_active(client, now) else None
+    client.subscription_expires_at = poketo.subscription_expiry_after(start, months, now)
+    live_credit, _ = effective_ai_credit(client, now)
+    granted = poketo.tier_credit_idr(
+        tier,
+        amount_idr,
+        essential_credit_idr=settings.billing_essential_credit_idr,
+        complete_credit_idr=settings.billing_complete_credit_idr,
+        months=months,
+    )
+    client.ai_credit_balance_idr = live_credit + granted
+    client.ai_credit_expires_at = client.subscription_expires_at
+    return granted
+
+
+def apply_manual_subscription(
+    db: Session,
+    *,
+    client: Client,
+    tier: str | None,
+    months: int,
+    amount_idr: int,
+    note_text: str = "",
+    actor_label: str = "",
+) -> dict:
+    """Record a subscription paid outside Poketo (transfer, cash) and grant
+    it exactly like a settled invoice: a paid ``PaymentInvoice`` row for the
+    books and the agency revenue overview, the period extension, and a
+    journal entry naming who recorded it. The caller owns the commit."""
+    settings = get_settings()
+    resolved_tier = resolve_billing_tier(tier, client.billing_tier)
+    resolved_months = resolve_prepaid_months(settings, months)
+    now = now_utc()
+    order_id = f"manual-sub-{client.id.hex[:8]}-{uuid.uuid4().hex[:12]}"
+    invoice = PaymentInvoice(
+        id=new_uuid(),
+        agency_id=client.agency_id,
+        client_id=client.id,
+        order_id=order_id,
+        kind="subscription",
+        tier=resolved_tier,
+        months=resolved_months,
+        amount_idr=amount_idr,
+        status="paid",
+        provider_transaction_id="manual",
+        paid_at=now,
+    )
+    db.add(invoice)
+    db.flush()
+    granted = _grant_subscription(
+        client, tier=resolved_tier, months=resolved_months, amount_idr=amount_idr, now=now,
+    )
+    note = (
+        f"Manual subscription payment recorded by {actor_label or 'agency admin'}; "
+        f"{resolved_tier} plan x{resolved_months}mo: platform Rp{amount_idr - granted:,}, "
+        f"AI credit Rp{granted:,}"
+    )
+    extra = " ".join((note_text or "").split())[:300]
+    if extra:
+        note += f"; {extra}"
+    db.add(
+        LedgerEntry(
+            id=new_uuid(),
+            agency_id=client.agency_id,
+            client_id=client.id,
+            kind="subscription",
+            amount_idr=amount_idr,
+            tokens=0,
+            reference=f"manual:{order_id}",
+            note=note,
+        )
+    )
+    return {
+        "invoice": invoice,
+        "tier": resolved_tier,
+        "months": resolved_months,
+        "granted_ai_credit_idr": granted,
+    }
+
+
 def apply_poketo_event(db: Session, *, event_id: str, data: dict) -> bool:
     """Credit a paid Poketo invoice. Returns False when the event was already
     applied (Poketo retries deliveries) or carries no client to credit; the
@@ -307,27 +403,7 @@ def apply_poketo_event(db: Session, *, event_id: str, data: dict) -> bool:
     note = f"Poketo invoice {data.get('id', '')}".strip()
     if kind == "subscription":
         tier = resolve_billing_tier(tier_value, client.billing_tier)
-        client.billing_tier = tier
-        # A still-running free trial sets the start, so paying early never
-        # burns the remaining trial days; a live paid period stacks instead.
-        start = _as_aware(client.subscription_expires_at)
-        if start is None or start <= now:
-            start = _trial_end(client) if trial_active(client, now) else None
-        # The recorded term settles the invoice: it extends access by its
-        # months (stacking onto a live period) and grants that many months
-        # of AI credit into one bucket expiring with the paid period. The
-        # deployment's monthly dial only prices new invoices.
-        client.subscription_expires_at = poketo.subscription_expiry_after(start, months, now)
-        live_credit, _ = effective_ai_credit(client, now)
-        granted = poketo.tier_credit_idr(
-            tier,
-            amount,
-            essential_credit_idr=settings.billing_essential_credit_idr,
-            complete_credit_idr=settings.billing_complete_credit_idr,
-            months=months,
-        )
-        client.ai_credit_balance_idr = live_credit + granted
-        client.ai_credit_expires_at = client.subscription_expires_at
+        granted = _grant_subscription(client, tier=tier, months=months, amount_idr=amount, now=now)
         note += f"; {tier} plan x{months}mo: platform Rp{amount - granted:,}, AI credit Rp{granted:,}"
     elif kind == "pms_setup":
         client.pms_setup_paid_at = now
