@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Manrope } from "next/font/google";
+import { Fraunces, Inter, Manrope, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { ToastProvider } from "@/components/toast";
@@ -13,10 +13,14 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme-script";
 // weight range costs a single file each.
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
+// SapaStay brand families, scoped to the agency shell in globals.css so the
+// client portal keeps its current typefaces.
+const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "OpenLivery — AI agents for your agency",
-  description: "Open source platform to build and manage AI agents.",
+  title: "SapaStay — AI agents for your agency",
+  description: "AI agents for hotels and villas, under your agency's brand.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -27,7 +31,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   // it stamps on <html> is meant to differ from the server markup.
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${manrope.variable}`}>
+      <body className={`${inter.variable} ${manrope.variable} ${fraunces.variable} ${jakarta.variable}`}>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <ThemeProvider>
           <LanguageProvider>

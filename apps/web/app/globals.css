@@ -3035,3 +3035,117 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
   .media-form > .button span { max-width: none; }
   .media-edit { grid-template-columns: 1fr; }
 }
+
+/* SapaStay brand theme for the agency shell only. Every token is redefined on
+   .app-layout, so the client portal (rendered bare, without the shell) keeps
+   its current palette and typefaces. */
+.app-layout {
+  --brand-forest: #14532d;
+  --brand-sage: #2e5a44;
+  --brand-sage-mist: #dce8df;
+  --brand-terra: #c2410c;
+  --brand-terra-text: #a83a0a;
+  --brand-terra-soft: #fbe9dd;
+  --brand-sand: #efe7d8;
+  --brand-track: #efe7d8;
+  --canvas: #faf9f6;
+  --canvas-rgb: 250, 249, 246;
+  --surface-2: #f6f3ea;
+  --surface-3: #efe9dc;
+  --line-soft: #ede7d8;
+  --line: #e0d9c6;
+  --line-strong: #cfc6ad;
+  --ink: #14231b;
+  --ink-2: #2e4034;
+  --muted: #5c6e62;
+  --subtle: #87948a;
+  --accent: #14532d;
+  --accent-hover: #0d4023;
+  --accent-text: #14532d;
+  --accent-soft: #dce8df;
+  --accent-line: #b9d2c0;
+  --accent-rgb: 20, 83, 45;
+  --green: #2e5a44;
+  --green-text: #14532d;
+  --green-soft: #e4efe6;
+  --green-line: #a9c6b2;
+  --green-rgb: 46, 90, 68;
+  --shadow-rgb: 20, 35, 27;
+  --font-text: var(--font-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-text);
+}
+:root[data-theme="dark"] .app-layout {
+  --brand-forest: #cfe3d2;
+  --brand-sage: #7fb491;
+  --brand-sage-mist: #24402e;
+  --brand-terra: #e07a5f;
+  --brand-terra-text: #f2a582;
+  --brand-terra-soft: #3b261b;
+  --brand-sand: #1c2b20;
+  --brand-track: #243528;
+  --canvas: #0c1710;
+  --canvas-rgb: 12, 23, 16;
+  --surface-2: #16261a;
+  --surface-3: #1d3224;
+  --line-soft: #213528;
+  --line: #2c4634;
+  --line-strong: #3a5a44;
+  --ink: #edf3ec;
+  --ink-2: #cfdecf;
+  --muted: #9db3a2;
+  --subtle: #748872;
+  --accent: #3e7a54;
+  --accent-hover: #2e5a44;
+  --accent-text: #a7d8b4;
+  --accent-soft: #1e3a28;
+  --accent-line: #35573f;
+  --accent-rgb: 62, 122, 84;
+  --green: #7fb491;
+  --green-text: #a7d8b4;
+  --green-soft: #1e3a28;
+  --green-line: #35573f;
+  --green-rgb: 127, 180, 145;
+  --shadow-rgb: 0, 0, 0;
+}
+.app-layout .sidebar { background: var(--surface-2); border-right: 1px solid var(--line); }
+.app-layout .brand { color: var(--brand-forest); }
+.app-layout .brand-word { font-weight: 600; letter-spacing: -.02em; }
+.app-layout .brand-word span { color: var(--brand-terra); }
+.app-layout .sidebar nav a.active { background: var(--brand-sage-mist); color: var(--brand-forest); }
+.app-layout .sidebar nav a.active svg { color: var(--brand-terra); }
+.app-layout .sidebar nav a:hover { background: var(--brand-sand); }
+.app-layout .sidebar-workspace { background: var(--surface); }
+.app-layout .button.primary { background: var(--brand-forest); border-color: var(--brand-forest); }
+.app-layout .button.primary:hover:not(:disabled) { background: var(--brand-sage); border-color: var(--brand-sage); }
+:root[data-theme="dark"] .app-layout .button.primary { background: #35704a; border-color: #35704a; }
+:root[data-theme="dark"] .app-layout .button.primary:hover:not(:disabled) { background: #2e5a44; border-color: #2e5a44; }
+.app-layout .page-head h1 { letter-spacing: -.01em; }
+.app-layout .panel, .app-layout .metric-card { border-radius: 20px; }
+.app-layout .metric-card { transition: transform .18s ease, box-shadow .18s ease; }
+.app-layout .metric-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(var(--shadow-rgb), calc(.08 * var(--shadow-k))); }
+.app-layout .metric-icon.blue { color: var(--brand-forest); background: var(--brand-sage-mist); }
+.app-layout .metric-icon.violet { color: var(--brand-terra-text); background: var(--brand-terra-soft); }
+.app-layout .metric-icon.green { color: var(--brand-sage); background: var(--green-soft); }
+.app-layout .metric-icon.amber { color: #9a6400; background: var(--brand-sand); }
+:root[data-theme="dark"] .app-layout .metric-icon.amber { color: #e8c37a; }
+.app-layout .metric-spark { width: 100%; height: 26px; margin-top: 4px; }
+.app-layout .metric-spark polyline { fill: none; stroke: var(--brand-terra); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.app-layout .trend-chart { margin: 0 22px; padding: 18px 0 0; border-bottom: 1px solid var(--line-soft); }
+.app-layout .trend-bar { min-width: 3px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, var(--brand-sage), var(--brand-forest)); }
+.app-layout .trend-col:hover .trend-bar { background: var(--brand-terra); }
+.app-layout .usage-track { background: var(--brand-track); }
+.app-layout .usage-fill { background: linear-gradient(90deg, var(--brand-sage), var(--brand-forest)); }
+.app-layout .next-steps li > span { color: var(--brand-forest); border-color: var(--brand-sage-mist); background: var(--brand-sage-mist); }
+.app-layout .agent-avatar { color: var(--brand-forest); background: var(--brand-sage-mist); border-radius: 12px; }
+.app-layout .rank-num { color: var(--brand-terra); font-family: var(--font-display); }
+.app-layout .text-link { color: var(--brand-terra-text); }
+.app-layout .range-select select { border-radius: 10px; }
+.app-layout :focus-visible { outline: 2px solid var(--brand-terra); outline-offset: 2px; }
+.app-loader-mark { width: 44px; height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+  .app-layout .metric-card, .app-layout .trend-bar { transition: none; }
+  .app-layout .metric-card:hover { transform: none; }
+}

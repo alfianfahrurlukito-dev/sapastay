@@ -46,6 +46,10 @@ export default function HomePage() {
   const trend = metrics?.daily_conversations ?? [];
   const usage = metrics?.usage_by_model ?? [];
   const maxUsage = Math.max(1, ...usage.map((u) => u.input_tokens + u.output_tokens));
+  const locale = lang === "es" ? "es" : "en-US";
+  const sparkPoints = trend.length > 1
+    ? trend.map((p, i) => `${(i / (trend.length - 1)) * 120},${30 - (p.count / maxDaily) * 26}`).join(" ")
+    : "";
 
   return (
     <div className="page">
@@ -55,10 +59,10 @@ export default function HomePage() {
         <ol><li className={loadedCore && data?.clients ? "done" : ""}>{loadedCore ? <span>{data?.clients ? "✓" : "1"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}<div><strong>{t("home.nextSteps.step1Title")}</strong><small>{t("home.nextSteps.step1Desc")}</small></div></li><li className={loadedCore && data?.agents ? "done" : ""}>{loadedCore ? <span>{data?.agents ? "✓" : "2"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}<div><strong>{t("home.nextSteps.step2Title")}</strong><small>{t("home.nextSteps.step2Desc")}</small></div></li><li className={loadedCore && modelConnected ? "done" : ""}>{loadedCore ? <span>{modelConnected ? "✓" : "3"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}<div><strong>{t("home.nextSteps.step3Title")}</strong><small>{t("home.nextSteps.step3Desc")}</small></div></li></ol>
       </section>}
       <section className="metrics-grid">
-        <article className="metric-card"><span className="metric-icon blue"><Building2 size={20} /></span><div><small>{t("home.metrics.clients")}</small><strong>{loadedCore ? data?.clients ?? "—" : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.clientsActive", { count: data?.active_clients ?? 0 })}</p></div></article>
-        <article className="metric-card"><span className="metric-icon violet"><Bot size={20} /></span><div><small>{t("home.metrics.agents")}</small><strong>{loadedCore ? agents.length || data?.agents || "—" : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.agentsActive", { count: agents.filter((item) => item.is_active).length })}</p></div></article>
-        <article className="metric-card"><span className="metric-icon green"><MessageSquareText size={20} /></span><div><small>{t("home.metrics.conversations")}</small><strong>{loadedCore ? conversations.length : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.conversationsCaption")}</p></div></article>
-        <article className="metric-card"><span className="metric-icon amber"><Radio size={20} /></span><div><small>{t("home.metrics.channels")}</small><strong>{loadedCore ? data?.channels ?? "—" : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.channelsConnected", { count: data?.connected_channels ?? 0 })}</p></div></article>
+        <article className="metric-card"><span className="metric-icon blue"><Building2 size={20} /></span><div><small>{t("home.metrics.clients")}</small><strong>{loadedCore ? (data ? data.clients.toLocaleString(locale) : "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.clientsActive", { count: data?.active_clients ?? 0 })}</p></div></article>
+        <article className="metric-card"><span className="metric-icon violet"><Bot size={20} /></span><div><small>{t("home.metrics.agents")}</small><strong>{loadedCore ? (agents.length || data?.agents || 0).toLocaleString(locale) : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.agentsActive", { count: agents.filter((item) => item.is_active).length })}</p></div></article>
+        <article className="metric-card"><span className="metric-icon green"><MessageSquareText size={20} /></span><div><small>{t("home.metrics.conversations")}</small><strong>{loadedCore ? conversations.length.toLocaleString(locale) : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.conversationsCaption")}</p>{sparkPoints && <svg className="metric-spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"><polyline points={sparkPoints} /></svg>}</div></article>
+        <article className="metric-card"><span className="metric-icon amber"><Radio size={20} /></span><div><small>{t("home.metrics.channels")}</small><strong>{loadedCore ? (data ? data.channels.toLocaleString(locale) : "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.channelsConnected", { count: data?.connected_channels ?? 0 })}</p></div></article>
       </section>
       <section className="dashboard-row">
         <div className="panel trend-panel">
@@ -66,8 +70,8 @@ export default function HomePage() {
             <div className="trend-stats"><span><MessagesSquare size={14} /> {metrics?.messages ?? 0} · {t("home.activity.messages")}</span><span><UserRound size={14} /> {metrics?.human_conversations ?? 0} · {t("home.activity.humanHandled")}</span></div>
           </div>
           {!loadedMetrics ? <PanelSkeleton rows={3} slim /> : trend.some((p) => p.count > 0) ? <>
-            <div className="trend-chart">{trend.map((p) => <div key={p.date} className="trend-col" title={`${p.date}: ${p.count}`}><div className="trend-bar" style={{ height: `${Math.round((p.count / maxDaily) * 100)}%` }} /></div>)}</div>
-            <div className="trend-legend"><span>{new Date(`${trend[0].date}T00:00:00`).toLocaleDateString("es", { day: "numeric", month: "short" })}</span><span>{new Date(`${trend[trend.length - 1].date}T00:00:00`).toLocaleDateString("es", { day: "numeric", month: "short" })}</span></div>
+            <div className="trend-chart" role="img" aria-label={t("home.activity.subtitle", { count: range })}>{trend.map((p) => <div key={p.date} className="trend-col" title={`${p.date}: ${p.count}`} aria-hidden="true"><div className="trend-bar" style={{ height: `${Math.round((p.count / maxDaily) * 100)}%` }} /></div>)}</div>
+            <div className="trend-legend"><span>{new Date(`${trend[0].date}T00:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" })}</span><span>{new Date(`${trend[trend.length - 1].date}T00:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" })}</span></div>
           </> : <div className="inline-empty slim"><MessagesSquare size={22} /><div><strong>{t("home.activity.empty")}</strong></div></div>}
         </div>
         <div className="panel">
@@ -77,9 +81,9 @@ export default function HomePage() {
       </section>
       <section className="panel">
         <div className="panel-head"><div><h3>{t("home.usage.title")}</h3><p>{t("home.usage.subtitle")}</p></div>
-          <div className="trend-stats"><span>↓ {(metrics?.tokens_in ?? 0).toLocaleString("es")} {t("home.usage.in")}</span><span>↑ {(metrics?.tokens_out ?? 0).toLocaleString("es")} {t("home.usage.out")}</span></div>
+          <div className="trend-stats"><span>↓ {(metrics?.tokens_in ?? 0).toLocaleString(locale)} {t("home.usage.in")}</span><span>↑ {(metrics?.tokens_out ?? 0).toLocaleString(locale)} {t("home.usage.out")}</span></div>
         </div>
-        {!loadedMetrics ? <PanelSkeleton rows={3} /> : usage.length ? <div className="usage-list">{usage.map((item) => { const total = item.input_tokens + item.output_tokens; return <div className="usage-row" key={item.model}><strong>{item.model}</strong><div className="usage-track"><div className="usage-fill" style={{ width: `${Math.round((total / maxUsage) * 100)}%` }} /></div><span className="usage-count">{total.toLocaleString("es")} tok</span></div>; })}</div> : <div className="inline-empty slim"><Cpu size={22} /><div><strong>{t("home.usage.empty")}</strong></div></div>}
+        {!loadedMetrics ? <PanelSkeleton rows={3} /> : usage.length ? <div className="usage-list">{usage.map((item) => { const total = item.input_tokens + item.output_tokens; return <div className="usage-row" key={item.model}><strong>{item.model}</strong><div className="usage-track"><div className="usage-fill" style={{ width: `${Math.round((total / maxUsage) * 100)}%` }} /></div><span className="usage-count">{total.toLocaleString(locale)} tok</span></div>; })}</div> : <div className="inline-empty slim"><Cpu size={22} /><div><strong>{t("home.usage.empty")}</strong></div></div>}
       </section>
       <section className="panel">
         <div className="panel-head"><div><h3>{t("home.recentAgents.title")}</h3><p>{t("home.recentAgents.subtitle")}</p></div><Link href="/agents" className="text-link">{t("home.recentAgents.viewAll")} <ArrowRight size={15} /></Link></div>
