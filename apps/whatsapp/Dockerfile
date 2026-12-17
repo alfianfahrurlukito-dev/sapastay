@@ -1,10 +1,11 @@
 FROM golang:1.27-bookworm AS builder
 
 WORKDIR /app
-ENV GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=https://goproxy.cn,https://goproxy.io,https://proxy.golang.org,direct
 ENV GOSUMDB=off
+ENV GOPRIVATE=github.com/sarrazola/*
 COPY go.mod go.sum ./
-RUN go mod download
+RUN for i in 1 2 3; do go mod download && break || sleep 5; done
 COPY . .
 RUN go vet ./... && go test ./... && CGO_ENABLED=0 go build -trimpath -o bridge .
 
