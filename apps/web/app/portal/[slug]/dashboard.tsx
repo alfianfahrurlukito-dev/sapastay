@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -11,53 +11,178 @@ import {
   MessageSquare,
   MessagesSquare,
   Users,
+  Search,
 } from "lucide-react";
 import { Alert } from "@/components/ui";
 import { ChannelIcon } from "@/lib/channels";
 import { fetchDashboard, messageFrom, type PortalDashboard, type PortalDashboardMetric } from "@/lib/api";
-import { useLanguage, useT } from "@/lib/i18n";
+import { useLanguage, useT, type TranslateFn } from "@/lib/i18n";
 
-/** One KPI tile: label, big number, green growth mark, and a tiny sparkline.
- * The sparkline is a plain SVG polyline over the daily history when the API
- * sent one, a soft green wash otherwise. */
-function MetricCard({ label, metric, icon }: {
+function MetricCard({ label, metric, icon, accent }: {
   label: string;
   metric: PortalDashboardMetric;
   icon: React.ReactNode;
+  accent: "forest" | "sage" | "terracotta" | "cream";
 }) {
   const up = metric.growth_pct !== null && metric.growth_pct > 0;
   const down = metric.growth_pct !== null && metric.growth_pct < 0;
+  const trendValue = metric.growth_pct !== null ? Math.abs(metric.growth_pct).toLocaleString(undefined, { maximumFractionDigits: 1 }) + "%" : null;
+
   return (
-    <div className="dash-metric">
-      <div className="dash-metric-head">
-        <span className="dash-metric-label">{label}</span>
-        <span className="dash-metric-icon">{icon}</span>
+    <div className={`kpi-card accent-${accent}`}>
+      <div className="kpi-head">
+        <span className="kpi-label">{label}</span>
+        <span className="kpi-icon">{icon}</span>
       </div>
-      <div className="dash-metric-row">
-        <strong>{metric.total.toLocaleString()}</strong>
-        {metric.growth_pct !== null && (
-          <span className={`dash-growth${up ? " up" : ""}${down ? " down" : ""}`}>
-            {up ? <ArrowUpRight size={13} /> : null}
-            {down ? "↓" : null}
-            {Math.abs(metric.growth_pct).toLocaleString(undefined, { maximumFractionDigits: 1 })}%
-          </span>
-        )}
-      </div>
-      <svg className="dash-spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 26 C 14 24, 22 18, 34 19 S 56 12, 68 14 S 92 8, 104 6 L 120 4" />
+      <div className="kpi-value">{metric.total.toLocaleString()}</div>
+      {metric.growth_pct !== null && (
+        <span className={`kpi-trend ${up ? "up" : down ? "down" : "neutral"}`}>
+          {up && <ArrowUpRight size={12} />}
+          {down && "↓"}
+          {trendValue}
+        </span>
+      )}
+      <svg className={`sparkline ${accent}`} viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 28 C 15 24, 25 20, 38 22 S 62 16, 75 18 S 98 12, 112 10 L 120 8" />
       </svg>
     </div>
   );
 }
 
-/** The portal's home: four headline numbers, the freshest conversations, and
- * how the lines are doing. Read-only; the inbox keeps the actual work. */
+function StatusBadge({ status }: { status: string }) {
+  const statusMap: Record<string, { class: string; label: string }> = {
+    open: { class: "badge-ok", label: "Open" },
+    pending: { class: "badge-warn", label: "Pending" },
+    closed: { class: "badge-neutral", label: "Closed" },
+    snoozed: { class: "badge-neutral", label: "Snoozed" },
+    bot: { class: "badge-ok", label: "Bot" },
+    human: { class: "badge-warn", label: "Human" },
+    unassigned: { class: "badge-err", label: "Unassigned" },
+  };
+  const config = statusMap[status.toLowerCase()] || { class: "badge-neutral", label: status };
+  return <span className={`badge ${config.class}`}>{config.label}</span>;
+}
+
+function ConversationTable({ conversations, slug, t, lang, filter }: {
+  conversations: PortalDashboard["recent"];
+  slug: string;
+  t: TranslateFn;
+  lang: string;
+  filter: string;
+}) {
+  const filtered = useMemo(() => conversations.filter(c =>
+    c.title.toLowerCase().includes(filter.toLowerCase()) ||
+    c.preview.toLowerCase().includes(filter.toLowerCase())
+  ), [conversations, filter]);
+
+  const when = (iso: string | null) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const today = new Date();
+    const sameDay = d.toDateString() === today.toDateString();
+    return sameDay
+      ? d.toLocaleTimeString(lang === "es" ? "es" : "en", { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(lang === "es" ? "es" : "en", { day: "numeric", month: "short" });
+  };
+
+  if (filtered.length === 0) {
+    return <p className="muted" style={{ padding: "24px", textAlign: "center" }}>{t("portal.dashboard.recent.empty")}</p>;
+  }
+
+  return (
+    <div className="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>{t("portal.dashboard.table.contact")}</th>
+            <th>{t("portal.dashboard.table.preview")}</th>
+            <th>{t("portal.dashboard.table.channel")}</th>
+            <th>{t("portal.dashboard.table.status")}</th>
+            <th>{t("portal.dashboard.table.updated")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filtered.map((row) => (
+            <tr key={row.id}>
+              <td data-label={t("portal.dashboard.table.contact")}>
+                <Link href={`/portal/${slug}/inbox/${row.id}`} style={{ textDecoration: "none", color: "inherit", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span className="dash-recent-avatar"><ChannelIcon channel={row.channel} /></span>
+                  <strong>{row.title}</strong>
+                  {row.unread && <span className="dash-unread" />}
+                </Link>
+              </td>
+              <td data-label={t("portal.dashboard.table.preview")} style={{ maxWidth: "300px" }}>
+                <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", display: "block", color: "var(--muted)" }}>{row.preview}</span>
+              </td>
+              <td data-label={t("portal.dashboard.table.channel")}>
+                <ChannelIcon channel={row.channel} />
+                <span style={{ marginLeft: "6px", textTransform: "capitalize" }}>{row.channel === "whatsapp_cloud" ? "WhatsApp API" : row.channel}</span>
+              </td>
+              <td data-label={t("portal.dashboard.table.status")}>
+                <StatusBadge status={row.status || "open"} />
+              </td>
+              <td data-label={t("portal.dashboard.table.updated")} style={{ whiteSpace: "nowrap", color: "var(--subtle)", fontSize: "12px" }}>
+                {when(row.updated_at)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function HealthSidebar({ data, t }: { data: PortalDashboard; t: TranslateFn }) {
+  const allConnected = data.channels_connected === data.channels_total;
+  const topChannelMax = Math.max(1, ...data.top_channels.map((row) => row.conversations));
+
+  return (
+    <div className="dashboard-side">
+      <section className="health-card">
+        <h3><CheckCircle2 size={16} className={allConnected ? "ok" : "warn"} /> {t("portal.dashboard.right.channel_health")}</h3>
+        <div className="health-metric">
+          <span className="health-label">{t("portal.dashboard.right.status")}</span>
+          <strong className={`health-value ${allConnected ? "ok" : "warn"}`}>
+            {allConnected ? t("portal.dashboard.right.connected") : `${data.channels_connected}/${data.channels_total}`}
+          </strong>
+        </div>
+        <div className="health-metric">
+          <span className="health-label">{t("portal.dashboard.right.delivery_rate")}</span>
+          <strong className="health-value ok">
+            {data.delivery_rate !== null
+              ? `${data.delivery_rate.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`
+              : "—"}
+          </strong>
+        </div>
+      </section>
+
+      <section className="health-card">
+        <h3><MessageCircle size={16} /> {t("portal.dashboard.right.top_channels")}</h3>
+        {data.top_channels.length ? data.top_channels.map((row) => (
+          <div key={row.channel} className="bar-row">
+            <span className="bar-label">
+              <ChannelIcon channel={row.channel} />
+              {row.channel === "whatsapp_cloud" ? "WhatsApp API" : row.channel === "whatsapp" ? "WhatsApp" : row.channel}
+            </span>
+            <span className="bar-track">
+              <i className={`bar-fill ${row.channel === "whatsapp_cloud" ? "forest" : row.channel === "whatsapp" ? "sage" : "terracotta"}`}
+                 style={{ width: `${Math.round((row.conversations / topChannelMax) * 100)}%` }} />
+            </span>
+            <strong className="bar-value">{row.conversations.toLocaleString()}</strong>
+          </div>
+        )) : <p className="muted">{t("portal.dashboard.recent.empty")}</p>}
+      </section>
+    </div>
+  );
+}
+
 export function DashboardView({ slug }: { slug: string }) {
   const t = useT();
   const { lang } = useLanguage();
   const [data, setData] = useState<PortalDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -71,84 +196,77 @@ export function DashboardView({ slug }: { slug: string }) {
     return () => { cancelled = true; clearInterval(id); };
   }, [slug]);
 
-  const when = (iso: string | null) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    const today = new Date();
-    const sameDay = d.toDateString() === today.toDateString();
-    return sameDay
-      ? d.toLocaleTimeString(lang === "es" ? "es" : "en", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString(lang === "es" ? "es" : "en", { day: "numeric", month: "short" });
-  };
-
   if (loading) return <div className="portal-loader"><LoaderCircle className="spin" /> {t("portal.loader.loading")}</div>;
   if (!data) return error ? <Alert>{error}</Alert> : null;
 
-  const allConnected = data.channels_connected === data.channels_total;
-  const topChannelMax = Math.max(1, ...data.top_channels.map((row) => row.conversations));
-
   return (
-    <div className="portal-dashboard">
-      <div className="dash-metrics">
-        <MetricCard label={t("portal.dashboard.card.conversations")} metric={data.conversations} icon={<MessagesSquare size={16} />} />
-        <MetricCard label={t("portal.dashboard.card.messages_sent")} metric={data.messages_sent} icon={<MessageSquare size={16} />} />
-        <MetricCard label={t("portal.dashboard.card.active_contacts")} metric={data.active_contacts} icon={<Users size={16} />} />
-        <MetricCard label={t("portal.dashboard.card.response_rate")} metric={data.response_rate} icon={<BarChart3 size={16} />} />
+    <div className="portal-dashboard-new">
+      <div className="kpi-grid">
+        <MetricCard
+          label={t("portal.dashboard.card.conversations")}
+          metric={data.conversations}
+          icon={<MessagesSquare size={16} />}
+          accent="forest"
+        />
+        <MetricCard
+          label={t("portal.dashboard.card.messages_sent")}
+          metric={data.messages_sent}
+          icon={<MessageSquare size={16} />}
+          accent="sage"
+        />
+        <MetricCard
+          label={t("portal.dashboard.card.active_contacts")}
+          metric={data.active_contacts}
+          icon={<Users size={16} />}
+          accent="terracotta"
+        />
+        <MetricCard
+          label={t("portal.dashboard.card.response_rate")}
+          metric={data.response_rate}
+          icon={<BarChart3 size={16} />}
+          accent="cream"
+        />
       </div>
-      <div className="dash-columns">
-        <section className="dash-card dash-recent">
-          <h2>{t("portal.dashboard.recent.title")}</h2>
-          {data.recent.length ? data.recent.map((row) => (
-            <Link key={row.id} href={`/portal/${slug}/inbox/${row.id}`} className="dash-recent-row">
-              <span className="dash-recent-avatar"><ChannelIcon channel={row.channel} /></span>
-              <span className="dash-recent-text">
-                <strong>
-                  {row.title}
-                  {row.unread && <em className="dash-unread" />}
-                </strong>
-                <small>{row.preview}</small>
-              </span>
-              <time>{when(row.updated_at)}</time>
-            </Link>
-          )) : <p className="muted">{t("portal.dashboard.recent.empty")}</p>}
-          <Link href={`/portal/${slug}/inbox`} className="dash-view-all">› {t("portal.dashboard.recent.view_all")}</Link>
-        </section>
-        <div className="dash-side">
-          <section className="dash-card dash-health">
-            <h2><CheckCircle2 size={15} className={allConnected ? "ok" : "warn"} /> {t("portal.dashboard.right.channel_health")}</h2>
-            <p>
-              <strong>{allConnected ? t("portal.dashboard.right.connected") : `${data.channels_connected}/${data.channels_total}`}</strong>
-              <small className={allConnected ? "ok" : "warn"}>
-                {allConnected ? t("portal.dashboard.right.systems_ok") : `${data.channels_connected} / ${data.channels_total}`}
-              </small>
-            </p>
-          </section>
-          <section className="dash-card dash-delivery">
-            <h2>{t("portal.dashboard.right.delivery_rate")}</h2>
-            <p className="dash-delivery-value">
-              {data.delivery_rate !== null
-                ? `${data.delivery_rate.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`
-                : "—"}
-            </p>
-            <svg className="dash-spark wide" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M0 24 C 16 20, 30 22, 44 16 S 72 10, 88 12 S 108 8, 120 6" />
-            </svg>
-          </section>
-          <section className="dash-card dash-channels">
-            <h2><MessageCircle size={15} /> {t("portal.dashboard.right.top_channels")}</h2>
-            {data.top_channels.length ? data.top_channels.map((row) => (
-              <div key={row.channel} className="dash-channel-row">
-                <span className="dash-channel-name">
-                  <ChannelIcon channel={row.channel} /> {row.channel === "whatsapp_cloud" ? "WhatsApp API" : row.channel === "whatsapp" ? "WhatsApp" : row.channel}
-                </span>
-                <span className="dash-channel-bar" aria-hidden="true">
-                  <i style={{ width: `${Math.round((row.conversations / topChannelMax) * 100)}%` }} />
-                </span>
-                <strong>{row.conversations.toLocaleString()}</strong>
+
+      <div className="dashboard-columns">
+        <div className="dashboard-main">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
+            <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 600 }}>{t("portal.dashboard.recent.title")}</h2>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <div style={{ position: "relative" }}>
+                <Search size={16} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--muted)" }} />
+                <input
+                  type="text"
+                  placeholder={t("portal.dashboard.table.search_placeholder")}
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  style={{
+                    padding: "8px 12px 8px 36px",
+                    border: "1px solid var(--line)",
+                    borderRadius: "8px",
+                    background: "var(--surface)",
+                    color: "var(--ink)",
+                    fontSize: "13px",
+                    width: "260px",
+                    outline: "none",
+                  }}
+                />
               </div>
-            )) : <p className="muted">{t("portal.dashboard.recent.empty")}</p>}
-          </section>
+            </div>
+          </div>
+          <ConversationTable
+            conversations={data.recent}
+            slug={slug}
+            t={t}
+            lang={lang}
+            filter={filter}
+          />
+          <Link href={`/portal/${slug}/inbox`} className="dash-view-all" style={{ marginTop: "16px" }}>
+            › {t("portal.dashboard.recent.view_all")}
+          </Link>
         </div>
+
+        <HealthSidebar data={data} t={t} />
       </div>
     </div>
   );

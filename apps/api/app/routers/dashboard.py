@@ -43,6 +43,15 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(get_current_us
     recent_agents = db.scalars(
         select(Agent).where(Agent.agency_id == agency_id, Agent.deleted_at.is_(None)).order_by(Agent.created_at.desc()).limit(5)
     ).all()
+
+    # Channel breakdown for the main dashboard
+    channel_rows = db.execute(
+        select(Conversation.channel, func.count(Conversation.id))
+        .where(Conversation.agency_id == agency_id)
+        .group_by(Conversation.channel)
+    ).all()
+    by_channel = {channel: count for channel, count in channel_rows}
+
     return {
         "clients": clients,
         "active_clients": active_clients,
@@ -52,6 +61,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(get_current_us
         "channels": channels,
         "connected_channels": connected_channels,
         "recent_agents": recent_agents,
+        "by_channel": by_channel,
     }
 
 

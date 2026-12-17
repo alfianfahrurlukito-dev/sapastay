@@ -2486,6 +2486,327 @@ p .msg-time, .bubble .msg-time { float: none; position: absolute; right: 11px; b
   .portal-nav-foot .user-menu-head { display: flex; }
 }
 
+/* ========================================================================
+   NEW DASHBOARD STYLES — SapaStay brand (Forest, Sage, Terracotta, Cream)
+   Typography: Plus Jakarta Sans only (no Fraunces)
+   ======================================================================== */
+
+/* ---------- Shared dashboard primitives ---------- */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb, 16, 42, 67), calc(.06 * var(--shadow-k, 1)));
+  display: grid;
+  gap: 8px;
+}
+.kpi-card.accent-forest { border-left: 4px solid var(--forest); }
+.kpi-card.accent-sage { border-left: 4px solid var(--sage); }
+.kpi-card.accent-terracotta { border-left: 4px solid var(--terracotta); }
+.kpi-card.accent-cream { border-left: 4px solid var(--cream-600); }
+.kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+.kpi-icon { color: var(--subtle); display: inline-flex; }
+.kpi-value { font-size: 28px; font-weight: 700; letter-spacing: -.02em; color: var(--ink); line-height: 1.1; }
+.kpi-trend { font-size: 12px; display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.kpi-trend.up { color: var(--forest); }
+.kpi-trend.down { color: var(--red-text); }
+.kpi-trend.neutral { color: var(--muted); }
+
+.sparkline {
+  width: 100%;
+  height: 36px;
+  margin-top: 4px;
+}
+.sparkline path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.sparkline.forest path { color: var(--forest); }
+.sparkline.sage path { color: var(--sage); }
+.sparkline.terracotta path { color: var(--terracotta); }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.badge-ok { background: var(--green-soft); color: var(--green-text); }
+.badge-warn { background: #fef3c7; color: #d97706; }
+.badge-err { background: var(--red-soft); color: var(--red-text); }
+.badge-neutral { background: var(--surface-3); color: var(--muted); }
+
+.bar-chart {
+  display: grid;
+  gap: 8px;
+}
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+.bar-fill.forest { background: var(--forest); }
+.bar-fill.sage { background: var(--sage); }
+.bar-fill.terracotta { background: var(--terracotta); }
+.bar-fill.cream { background: var(--cream-600); }
+.bar-value { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); white-space: nowrap; }
+
+.table-responsive {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+}
+.table-responsive table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.table-responsive th,
+.table-responsive td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: middle;
+}
+.table-responsive th {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.table-responsive tbody tr:hover {
+  background: var(--surface-3);
+}
+.table-responsive tbody tr:last-child td {
+  border-bottom: none;
+}
+@media (max-width: 640px) {
+  .table-responsive table,
+  .table-responsive thead,
+  .table-responsive tbody,
+  .table-responsive th,
+  .table-responsive td,
+  .table-responsive tr {
+    display: block;
+  }
+  .table-responsive thead { display: none; }
+  .table-responsive tr {
+    padding: 12px;
+    border-bottom: 1px solid var(--line-soft);
+    display: grid;
+    gap: 6px;
+  }
+  .table-responsive td {
+    padding: 0;
+    border: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .table-responsive td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+}
+
+/* ---------- Portal Dashboard (Client) ---------- */
+.portal-dashboard-new {
+  display: grid;
+  gap: 18px;
+}
+.dashboard-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.dashboard-main {
+  display: grid;
+  gap: 14px;
+}
+.dashboard-side {
+  display: grid;
+  gap: 12px;
+}
+.health-card {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb, 16, 42, 67), calc(.06 * var(--shadow-k, 1)));
+}
+.health-card h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.health-metric {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.health-metric:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.health-label { color: var(--muted); font-size: 13px; }
+.health-value { font-weight: 700; font-size: 14px; color: var(--ink); text-align: right; }
+.health-value.ok { color: var(--forest); }
+.health-value.warn { color: #d97706; }
+
+/* ---------- Admin Dashboard (Agency) ---------- */
+.admin-dashboard {
+  display: grid;
+  gap: 18px;
+}
+.admin-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.admin-main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.admin-side {
+  display: grid;
+  gap: 12px;
+}
+.trend-card {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb, 16, 42, 67), calc(.06 * var(--shadow-k, 1)));
+}
+.trend-card h3 {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.trend-chart {
+  height: 200px;
+  width: 100%;
+}
+.trend-chart path {
+  fill: none;
+  stroke: var(--forest);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trend-chart .fill {
+  fill: var(--forest);
+  opacity: 0.1;
+}
+.usage-card {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb, 16, 42, 67), calc(.06 * var(--shadow-k, 1)));
+}
+.usage-card h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.usage-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.usage-row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.usage-label { color: var(--muted); font-size: 13px; }
+.usage-value { font-weight: 700; font-size: 14px; color: var(--ink); text-align: right; }
+
+/* Responsive breakpoints */
+@media (max-width: 1100px) {
+  .kpi-grid,
+  .admin-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-columns,
+  .admin-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .kpi-grid,
+  .admin-kpi-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Loading skeletons */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s infinite;
+  border-radius: 8px;
+}
+@keyframes skeleton-loading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton.kpi { height: 100px; border-radius: 12px; }
+.skeleton.text { height: 16px; border-radius: 4px; margin: 8px 0; }
+.skeleton.card { height: 200px; border-radius: 12px; }
+
 /* Contacts import and export in the portal: toolbar actions and the import dialog. */
 .portal-contacts-toolbar .toolbar-actions { display: flex; align-items: center; gap: 6px; }
 .portal-contacts-toolbar .icon-button { width: 32px; height: 32px; }

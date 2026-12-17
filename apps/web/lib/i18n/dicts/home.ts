@@ -39,10 +39,12 @@ const en = {
     subtitle: "By conversations",
     conversations: "{count} conv.",
     empty: "No conversations yet.",
+    agent: "Agent",
   },
   usage: {
     title: "Token usage",
     subtitle: "By model",
+    byModel: "By model",
     in: "in",
     out: "out",
     empty: "No usage recorded yet.",
@@ -53,6 +55,13 @@ const en = {
     viewAll: "View all",
     emptyTitle: "No agents yet",
     emptyDesc: "Add them from each client's workspace.",
+  },
+  channelHealth: {
+    title: "Channel health",
+    status: "Status",
+    allConnected: "All connected",
+    activeConversations: "Active conversations",
+    byChannel: "By channel",
   },
 };
 
@@ -96,10 +105,12 @@ const es: typeof en = {
     subtitle: "Por conversaciones",
     conversations: "{count} conv.",
     empty: "Aún no hay conversaciones.",
+    agent: "Agente",
   },
   usage: {
     title: "Uso de tokens",
     subtitle: "Por modelo",
+    byModel: "Por modelo",
     in: "entrada",
     out: "salida",
     empty: "Aún no hay uso registrado.",
@@ -110,6 +121,13 @@ const es: typeof en = {
     viewAll: "Ver todos",
     emptyTitle: "Aún no hay agentes",
     emptyDesc: "Agrégalos desde el espacio de cada cliente.",
+  },
+  channelHealth: {
+    title: "Salud del canal",
+    status: "Estado",
+    allConnected: "Todo conectado",
+    activeConversations: "Conversaciones activas",
+    byChannel: "Por canal",
   },
 };
 

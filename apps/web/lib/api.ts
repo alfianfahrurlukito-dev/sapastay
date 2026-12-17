@@ -106,6 +106,7 @@ export type PortalDashboardRecent = {
   preview: string;
   unread: boolean;
   updated_at: string | null;
+  status: string;
 };
 export type PortalDashboard = {
   conversations: PortalDashboardMetric;
