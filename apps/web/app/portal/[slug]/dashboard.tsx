@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {
+  ArrowDownRight,
   ArrowUpRight,
   BarChart3,
   CheckCircle2,
@@ -14,9 +15,9 @@ import {
   Search,
 } from "lucide-react";
 import { Alert } from "@/components/ui";
-import { ChannelIcon } from "@/lib/channels";
+import { ChannelIcon, channelLabel } from "@/lib/channels";
 import { fetchDashboard, messageFrom, type PortalDashboard, type PortalDashboardMetric } from "@/lib/api";
-import { useLanguage, useT, type TranslateFn } from "@/lib/i18n";
+import { useLanguage, useT, type I18nKey, type TranslateFn } from "@/lib/i18n";
 
 function MetricCard({ label, metric, icon, accent }: {
   label: string;
@@ -38,29 +39,26 @@ function MetricCard({ label, metric, icon, accent }: {
       {metric.growth_pct !== null && (
         <span className={`kpi-trend ${up ? "up" : down ? "down" : "neutral"}`}>
           {up && <ArrowUpRight size={12} />}
-          {down && "↓"}
+          {down && <ArrowDownRight size={12} />}
           {trendValue}
         </span>
       )}
-      <svg className={`sparkline ${accent}`} viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 28 C 15 24, 25 20, 38 22 S 62 16, 75 18 S 98 12, 112 10 L 120 8" />
-      </svg>
     </div>
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const statusMap: Record<string, { class: string; label: string }> = {
-    open: { class: "badge-ok", label: "Open" },
-    pending: { class: "badge-warn", label: "Pending" },
-    closed: { class: "badge-neutral", label: "Closed" },
-    snoozed: { class: "badge-neutral", label: "Snoozed" },
-    bot: { class: "badge-ok", label: "Bot" },
-    human: { class: "badge-warn", label: "Human" },
-    unassigned: { class: "badge-err", label: "Unassigned" },
+function StatusBadge({ status, t }: { status: string; t: TranslateFn }) {
+  const statusMap: Record<string, { className: string; labelKey: I18nKey }> = {
+    open: { className: "badge-ok", labelKey: "portal.dashboard.status.open" },
+    pending: { className: "badge-warn", labelKey: "portal.dashboard.status.pending" },
+    closed: { className: "badge-neutral", labelKey: "portal.dashboard.status.closed" },
+    snoozed: { className: "badge-neutral", labelKey: "portal.dashboard.status.snoozed" },
+    bot: { className: "badge-ok", labelKey: "portal.dashboard.status.bot" },
+    human: { className: "badge-warn", labelKey: "portal.dashboard.status.human" },
+    unassigned: { className: "badge-err", labelKey: "portal.dashboard.status.unassigned" },
   };
-  const config = statusMap[status.toLowerCase()] || { class: "badge-neutral", label: status };
-  return <span className={`badge ${config.class}`}>{config.label}</span>;
+  const config = statusMap[status.toLowerCase()];
+  return <span className={`badge ${config ? config.className : "badge-neutral"}`}>{config ? t(config.labelKey) : status}</span>;
 }
 
 function ConversationTable({ conversations, slug, t, lang, filter }: {
@@ -116,10 +114,10 @@ function ConversationTable({ conversations, slug, t, lang, filter }: {
               </td>
               <td data-label={t("portal.dashboard.table.channel")}>
                 <ChannelIcon channel={row.channel} />
-                <span style={{ marginLeft: "6px", textTransform: "capitalize" }}>{row.channel === "whatsapp_cloud" ? "WhatsApp API" : row.channel}</span>
+                <span style={{ marginLeft: "6px" }}>{channelLabel(row.channel, t)}</span>
               </td>
               <td data-label={t("portal.dashboard.table.status")}>
-                <StatusBadge status={row.status || "open"} />
+                <StatusBadge status={row.status || "open"} t={t} />
               </td>
               <td data-label={t("portal.dashboard.table.updated")} style={{ whiteSpace: "nowrap", color: "var(--subtle)", fontSize: "12px" }}>
                 {when(row.updated_at)}
@@ -133,7 +131,7 @@ function ConversationTable({ conversations, slug, t, lang, filter }: {
 }
 
 function HealthSidebar({ data, t }: { data: PortalDashboard; t: TranslateFn }) {
-  const allConnected = data.channels_connected === data.channels_total;
+  const allConnected = data.channels_total > 0 && data.channels_connected === data.channels_total;
   const topChannelMax = Math.max(1, ...data.top_channels.map((row) => row.conversations));
 
   return (
@@ -162,7 +160,7 @@ function HealthSidebar({ data, t }: { data: PortalDashboard; t: TranslateFn }) {
           <div key={row.channel} className="bar-row">
             <span className="bar-label">
               <ChannelIcon channel={row.channel} />
-              {row.channel === "whatsapp_cloud" ? "WhatsApp API" : row.channel === "whatsapp" ? "WhatsApp" : row.channel}
+              {channelLabel(row.channel, t)}
             </span>
             <span className="bar-track">
               <i className={`bar-fill ${row.channel === "whatsapp_cloud" ? "forest" : row.channel === "whatsapp" ? "sage" : "terracotta"}`}
@@ -230,28 +228,26 @@ export function DashboardView({ slug }: { slug: string }) {
 
       <div className="dashboard-columns">
         <div className="dashboard-main">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
+          <div className="portal-recent-head">
             <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 600 }}>{t("portal.dashboard.recent.title")}</h2>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <div style={{ position: "relative" }}>
-                <Search size={16} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--muted)" }} />
-                <input
-                  type="text"
-                  placeholder={t("portal.dashboard.table.search_placeholder")}
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  style={{
-                    padding: "8px 12px 8px 36px",
-                    border: "1px solid var(--line)",
-                    borderRadius: "8px",
-                    background: "var(--surface)",
-                    color: "var(--ink)",
-                    fontSize: "13px",
-                    width: "260px",
-                    outline: "none",
-                  }}
-                />
-              </div>
+            <div className="portal-recent-search">
+              <Search size={16} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--muted)" }} />
+              <input
+                type="text"
+                placeholder={t("portal.dashboard.table.search_placeholder")}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                style={{
+                  padding: "8px 12px 8px 36px",
+                  border: "1px solid var(--line)",
+                  borderRadius: "8px",
+                  background: "var(--surface)",
+                  color: "var(--ink)",
+                  fontSize: "13px",
+                  width: "100%",
+                  outline: "none",
+                }}
+              />
             </div>
           </div>
           <ConversationTable

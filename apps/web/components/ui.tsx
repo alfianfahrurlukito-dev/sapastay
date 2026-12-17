@@ -3,12 +3,15 @@
 import { ReactNode, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 export function StatusBadge({ active }: { active: boolean }) {
-  return <span className={`status ${active ? "status-active" : "status-inactive"}`}><i />{active ? "Activo" : "Inactivo"}</span>;
+  const t = useT();
+  return <span className={`status ${active ? "status-active" : "status-inactive"}`}><i />{t(active ? "common.active" : "common.inactive")}</span>;
 }
 
 export function Modal({ open, title, description, onClose, children, wide = false }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const t = useT();
   // Escape closes the dialog, like clicking outside it or the X.
   useEffect(() => {
     if (!open) return;
@@ -24,7 +27,7 @@ export function Modal({ open, title, description, onClose, children, wide = fals
       <section className={wide ? "modal modal-wide" : "modal"} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div><h2>{title}</h2>{description && <p>{description}</p>}</div>
-          <button className="icon-button" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+          <button className="icon-button" onClick={onClose} aria-label={t("common.close")}><X size={18} /></button>
         </div>
         {children}
       </section>

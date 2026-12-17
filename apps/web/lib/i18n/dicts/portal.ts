@@ -36,6 +36,15 @@ const en = {
       updated: "Updated",
       search_placeholder: "Search conversations…",
     },
+    status: {
+      open: "Open",
+      pending: "Pending",
+      closed: "Closed",
+      snoozed: "Snoozed",
+      bot: "Bot",
+      human: "Human",
+      unassigned: "Unassigned",
+    },
   },
   access: {
     secureBadge: "Secure client portal",
@@ -794,6 +803,15 @@ const es: typeof en = {
       status: "Estado",
       updated: "Actualizado",
       search_placeholder: "Buscar conversaciones…",
+    },
+    status: {
+      open: "Abierto",
+      pending: "Pendiente",
+      closed: "Cerrado",
+      snoozed: "Pospuesto",
+      bot: "Bot",
+      human: "Humano",
+      unassigned: "Sin asignar",
     },
   },
   access: {

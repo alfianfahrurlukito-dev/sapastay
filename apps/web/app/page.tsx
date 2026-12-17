@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowRight, Bot, Building2, MessagesSquare, MessageSquareText, Radio, UserRound, X, TrendingUp, BarChart3 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { ArrowRight, BarChart3, Bot, Building2, MessageSquareText, MessagesSquare, Radio, UserRound, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
 import { businessLabel, useIndustries } from "@/lib/industries";
+import { ChannelIcon, channelLabel } from "@/lib/channels";
 import { PageHead, StatusBadge } from "@/components/ui";
 import { ListRowsSkeleton, PanelSkeleton, Skeleton } from "@/components/skeleton";
-import type { Agent, AgentSummary, Conversation, Provider } from "@/types";
+import type { Agent, Provider } from "@/types";
 import type { TranslateFn } from "@/lib/i18n";
 
-type Dashboard = { clients: number; active_clients: number; agents: number; active_agents: number; conversations: number; channels: number; connected_channels: number; recent_agents: AgentSummary[]; by_channel: Record<string, number> };
+type Dashboard = { clients: number; active_clients: number; agents: number; active_agents: number; conversations: number; channels: number; connected_channels: number; by_channel: Record<string, number> };
 type DailyPoint = { date: string; count: number };
 type TopAgent = { id: string; name: string; conversations: number };
 type ModelUsage = { model: string; input_tokens: number; output_tokens: number };
@@ -19,13 +20,12 @@ type Metrics = { messages: number; human_conversations: number; by_channel: Reco
 
 const STEPS_HIDDEN_KEY = "openlivery.home.nextStepsHidden";
 
-function KPICard({ label, value, icon, accent, subtitle, trend }: {
+function KPICard({ label, value, icon, accent, subtitle }: {
   label: string;
   value: string | number;
   icon: React.ReactNode;
   accent: "forest" | "sage" | "terracotta" | "cream";
   subtitle?: string;
-  trend?: { value: number; up: boolean };
 }) {
   return (
     <div className={`kpi-card accent-${accent}`}>
@@ -34,17 +34,7 @@ function KPICard({ label, value, icon, accent, subtitle, trend }: {
         <span className="kpi-icon">{icon}</span>
       </div>
       <div className="kpi-value">{typeof value === "number" ? value.toLocaleString() : value}</div>
-      {subtitle && <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>{subtitle}</p>}
-      {trend && (
-        <span className={`kpi-trend ${trend.up ? "up" : "down"}`}>
-          {trend.up && <TrendingUp size={12} />}
-          {!trend.up && "↓"}
-          {Math.abs(trend.value).toFixed(1)}%
-        </span>
-      )}
-      <svg className={`sparkline ${accent}`} viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 28 C 15 24, 25 20, 38 22 S 62 16, 75 18 S 98 12, 112 10 L 120 8" />
-      </svg>
+      {subtitle && <p className="kpi-sub">{subtitle}</p>}
     </div>
   );
 }
@@ -57,10 +47,8 @@ function TrendChart({ trend, maxDaily, range, t, lang, loadedMetrics }: {
   lang: string;
   loadedMetrics: boolean;
 }) {
+  const gradientId = `activity-${useId().replace(/:/g, "")}`;
   const locale = lang === "es" ? "es" : "en-US";
-  const points = trend.length > 1
-    ? trend.map((p, i) => `${(i / (trend.length - 1)) * 120},${30 - (p.count / maxDaily) * 26}`).join(" ")
-    : "";
 
   if (!loadedMetrics) return <PanelSkeleton rows={3} slim />;
   if (!trend.some((p) => p.count > 0)) {
@@ -72,31 +60,37 @@ function TrendChart({ trend, maxDaily, range, t, lang, loadedMetrics }: {
     );
   }
 
+  const width = 120;
+  const height = 40;
+  const top = 4;
+  const bottom = 36;
+  const max = Math.max(1, maxDaily);
+  const yFor = (count: number) => bottom - (count / max) * (bottom - top);
+  const coords = trend.length > 1
+    ? trend.map((point, index) => ({ x: (index / (trend.length - 1)) * width, y: yFor(point.count) }))
+    : [{ x: 0, y: yFor(trend[0]?.count ?? 0) }, { x: width, y: yFor(trend[0]?.count ?? 0) }];
+  const linePath = coords.map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  const areaPath = `${linePath} L${width},${height} L0,${height} Z`;
+  const guides = [top, (top + bottom) / 2, bottom];
+
   return (
     <>
-      <div className="trend-chart" role="img" aria-label={t("home.activity.subtitle", { count: range })}>
-        <svg viewBox="0 0 120 30" preserveAspectRatio="none" style={{ width: "100%", height: "100%" }}>
+      <div className="activity-chart" role="img" aria-label={t("home.activity.subtitle", { count: range })}>
+        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
           <defs>
-            <linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--forest)" stopOpacity="0.15" />
-              <stop offset="100%" stopColor="var(--forest)" stopOpacity="0" />
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" className="activity-stop-start" stopOpacity="0.2" />
+              <stop offset="100%" className="activity-stop-end" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path
-            className="fill"
-            d={`M0,30 L${points} L120,30 Z`}
-          />
-          <path
-            d={`M0,30 L${points}`}
-            stroke="var(--forest)"
-            strokeWidth="2"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          {guides.map((y) => (
+            <line key={y} className="activity-grid" x1="0" x2={width} y1={y} y2={y} vectorEffect="non-scaling-stroke" />
+          ))}
+          <path className="activity-area" d={areaPath} fill={`url(#${gradientId})`} />
+          <path className="activity-line" d={linePath} vectorEffect="non-scaling-stroke" />
         </svg>
       </div>
-      <div className="trend-legend">
+      <div className="activity-legend">
         <span>{new Date(`${trend[0].date}T00:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" })}</span>
         <span>{new Date(`${trend[trend.length - 1].date}T00:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" })}</span>
       </div>
@@ -114,6 +108,8 @@ function TopAgentsTable({ agents, t }: { agents: TopAgent[]; t: TranslateFn }) {
     );
   }
 
+  const column = t("home.topAgents.conversationsColumn");
+
   return (
     <div className="table-responsive">
       <table>
@@ -121,7 +117,7 @@ function TopAgentsTable({ agents, t }: { agents: TopAgent[]; t: TranslateFn }) {
           <tr>
             <th style={{ width: "48px" }}>#</th>
             <th>{t("home.topAgents.agent")}</th>
-            <th style={{ width: "140px", textAlign: "right" }}>{t("home.topAgents.conversations", { count: 0 }).replace("0", "")}</th>
+            <th style={{ width: "140px", textAlign: "right" }}>{column}</th>
           </tr>
         </thead>
         <tbody>
@@ -134,7 +130,7 @@ function TopAgentsTable({ agents, t }: { agents: TopAgent[]; t: TranslateFn }) {
                   <strong>{agent.name}</strong>
                 </Link>
               </td>
-              <td data-label={t("home.topAgents.conversations", { count: 0 }).replace("0", "")} style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
+              <td data-label={column} style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
                 {agent.conversations.toLocaleString()}
               </td>
             </tr>
@@ -162,13 +158,13 @@ function UsageSidebar({ usage, maxUsage, tokensIn, tokensOut, t, lang, loadedMet
     <div className="dashboard-side">
       <section className="usage-card">
         <h3><BarChart3 size={16} /> {t("home.usage.title")}</h3>
-        <div className="usage-row">
+        <div className="usage-metric">
           <span className="usage-label">{t("home.usage.in")}</span>
-          <strong className="usage-value">↓ {tokensIn.toLocaleString(locale)}</strong>
+          <span className="usage-value">{tokensIn.toLocaleString(locale)}</span>
         </div>
-        <div className="usage-row">
+        <div className="usage-metric">
           <span className="usage-label">{t("home.usage.out")}</span>
-          <strong className="usage-value">↑ {tokensOut.toLocaleString(locale)}</strong>
+          <span className="usage-value">{tokensOut.toLocaleString(locale)}</span>
         </div>
       </section>
 
@@ -179,7 +175,7 @@ function UsageSidebar({ usage, maxUsage, tokensIn, tokensOut, t, lang, loadedMet
           return (
             <div key={item.model} className="bar-row">
               <span className="bar-label" style={{ maxWidth: "180px" }}>
-                <strong>{item.model}</strong>
+                <strong title={item.model}>{item.model}</strong>
               </span>
               <span className="bar-track">
                 <i className="bar-fill forest" style={{ width: `${Math.round((total / maxUsage) * 100)}%` }} />
@@ -194,9 +190,14 @@ function UsageSidebar({ usage, maxUsage, tokensIn, tokensOut, t, lang, loadedMet
 }
 
 function ChannelHealthSidebar({ data, t }: { data: Dashboard; t: TranslateFn }) {
-  const allConnected = data.connected_channels === data.channels;
+  const allConnected = data.channels > 0 && data.connected_channels === data.channels;
   const channelData = Object.entries(data.by_channel || {}).map(([channel, count]) => ({ channel, count }));
-  const maxChannel = Math.max(1, ...channelData.map(c => c.count));
+  const maxChannel = Math.max(1, ...channelData.map((entry) => entry.count));
+  const statusLabel = allConnected
+    ? t("home.channelHealth.allConnected")
+    : data.channels === 0
+      ? t("home.channelHealth.noChannels")
+      : t("home.channelHealth.connectedOf", { connected: data.connected_channels, total: data.channels });
 
   return (
     <div className="dashboard-side">
@@ -204,12 +205,10 @@ function ChannelHealthSidebar({ data, t }: { data: Dashboard; t: TranslateFn }) 
         <h3><Radio size={16} className={allConnected ? "ok" : "warn"} /> {t("home.channelHealth.title")}</h3>
         <div className="health-metric">
           <span className="health-label">{t("home.channelHealth.status")}</span>
-          <strong className={`health-value ${allConnected ? "ok" : "warn"}`}>
-            {allConnected ? t("home.channelHealth.allConnected") : `${data.connected_channels}/${data.channels}`}
-          </strong>
+          <strong className={`health-value ${allConnected ? "ok" : "warn"}`}>{statusLabel}</strong>
         </div>
         <div className="health-metric">
-          <span className="health-label">{t("home.channelHealth.activeConversations")}</span>
+          <span className="health-label">{t("home.channelHealth.totalConversations")}</span>
           <strong className="health-value">{data.conversations.toLocaleString()}</strong>
         </div>
       </section>
@@ -219,11 +218,15 @@ function ChannelHealthSidebar({ data, t }: { data: Dashboard; t: TranslateFn }) 
           <h3><MessageSquareText size={16} /> {t("home.channelHealth.byChannel")}</h3>
           {channelData.map((row) => (
             <div key={row.channel} className="bar-row">
-              <span className="bar-label" style={{ textTransform: "capitalize" }}>
-                {row.channel === "whatsapp_cloud" ? "WhatsApp API" : row.channel === "whatsapp" ? "WhatsApp" : row.channel}
+              <span className="bar-label">
+                <ChannelIcon channel={row.channel} />
+                {channelLabel(row.channel, t)}
               </span>
               <span className="bar-track">
-                <i className={`bar-fill ${row.channel === "whatsapp_cloud" ? "forest" : "sage"}`} style={{ width: `${Math.round((row.count / maxChannel) * 100)}%` }} />
+                <i
+                  className={`bar-fill ${row.channel === "whatsapp_cloud" ? "forest" : row.channel === "whatsapp" ? "sage" : "terracotta"}`}
+                  style={{ width: `${Math.round((row.count / maxChannel) * 100)}%` }}
+                />
               </span>
               <strong className="bar-value">{row.count.toLocaleString()}</strong>
             </div>
@@ -240,7 +243,6 @@ export default function HomePage() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [range, setRange] = useState(14);
   const [modelConnected, setModelConnected] = useState(false);
   const [loadedCore, setLoadedCore] = useState(false);
@@ -257,22 +259,31 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-    Promise.all([
+    let cancelled = false;
+    // Each request settles on its own: one failing endpoint (for example a
+    // stored provider key that cannot be decrypted) must not blank the rest.
+    Promise.allSettled([
       api<Dashboard>("/dashboard"),
       api<Agent[]>("/agents"),
-      api<Conversation[]>("/conversations"),
-      api<Provider[]>("/providers")
-    ]).then(([d, a, x, p]) => {
-      setData(d);
-      setAgents(a);
-      setConversations(x);
-      setModelConnected(p.some((item) => item.configured));
-    }).catch(() => {}).finally(() => setLoadedCore(true));
+      api<Provider[]>("/providers"),
+    ]).then(([dashboardResult, agentsResult, providersResult]) => {
+      if (cancelled) return;
+      if (dashboardResult.status === "fulfilled") setData(dashboardResult.value);
+      if (agentsResult.status === "fulfilled") setAgents(agentsResult.value);
+      setModelConnected(providersResult.status === "fulfilled" && providersResult.value.some((item) => item.configured));
+      setLoadedCore(true);
+    });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     setLoadedMetrics(false);
-    api<Metrics>(`/dashboard/metrics?days=${range}`).then(setMetrics).catch(() => {}).finally(() => setLoadedMetrics(true));
+    api<Metrics>(`/dashboard/metrics?days=${range}`)
+      .then((value) => { if (!cancelled) setMetrics(value); })
+      .catch(() => { if (!cancelled) setMetrics(null); })
+      .finally(() => { if (!cancelled) setLoadedMetrics(true); });
+    return () => { cancelled = true; };
   }, [range]);
 
   const maxDaily = Math.max(1, ...(metrics?.daily_conversations.map((p) => p.count) ?? [0]));
@@ -281,6 +292,7 @@ export default function HomePage() {
   const maxUsage = Math.max(1, ...usage.map((u) => u.input_tokens + u.output_tokens));
   const tokensIn = metrics?.tokens_in ?? 0;
   const tokensOut = metrics?.tokens_out ?? 0;
+  const activeAgents = data ? data.active_agents : agents.filter((item) => item.is_active).length;
 
   return (
     <div className="page admin-dashboard">
@@ -308,8 +320,8 @@ export default function HomePage() {
               {loadedCore ? <span>{data?.clients ? "✓" : "1"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}
               <div><strong>{t("home.nextSteps.step1Title")}</strong><small>{t("home.nextSteps.step1Desc")}</small></div>
             </li>
-            <li className={loadedCore && data?.agents ? "done" : ""}>
-              {loadedCore ? <span>{data?.agents ? "✓" : "2"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}
+            <li className={loadedCore && (data?.agents || agents.length) ? "done" : ""}>
+              {loadedCore ? <span>{(data?.agents || agents.length) ? "✓" : "2"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}
               <div><strong>{t("home.nextSteps.step2Title")}</strong><small>{t("home.nextSteps.step2Desc")}</small></div>
             </li>
             <li className={loadedCore && modelConnected ? "done" : ""}>
@@ -323,29 +335,28 @@ export default function HomePage() {
       <div className="admin-kpi-row">
         <KPICard
           label={t("home.metrics.clients")}
-          value={loadedCore ? (data ? data.clients : 0) : 0}
+          value={loadedCore ? (data?.clients ?? 0) : 0}
           icon={<Building2 size={20} />}
           accent="forest"
           subtitle={t("home.metrics.clientsActive", { count: data?.active_clients ?? 0 })}
-          trend={data && data.clients > 0 ? { value: 12.5, up: true } : undefined}
         />
         <KPICard
           label={t("home.metrics.agents")}
-          value={loadedCore ? (agents.length || data?.agents || 0) : 0}
+          value={loadedCore ? (data?.agents ?? agents.length) : 0}
           icon={<Bot size={20} />}
           accent="sage"
-          subtitle={t("home.metrics.agentsActive", { count: agents.filter((item) => item.is_active).length })}
+          subtitle={t("home.metrics.agentsActive", { count: activeAgents })}
         />
         <KPICard
           label={t("home.metrics.conversations")}
-          value={loadedCore ? conversations.length : 0}
+          value={loadedCore ? (data?.conversations ?? 0) : 0}
           icon={<MessageSquareText size={20} />}
           accent="terracotta"
           subtitle={t("home.metrics.conversationsCaption")}
         />
         <KPICard
           label={t("home.metrics.channels")}
-          value={loadedCore ? (data ? data.channels : 0) : 0}
+          value={loadedCore ? (data?.channels ?? 0) : 0}
           icon={<Radio size={20} />}
           accent="cream"
           subtitle={t("home.metrics.channelsConnected", { count: data?.connected_channels ?? 0 })}
@@ -354,9 +365,9 @@ export default function HomePage() {
 
       <div className="admin-main">
         <section className="trend-card">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "14px" }}>
+          <div className="card-head">
             <h3>{t("home.activity.title")}</h3>
-            <div className="trend-stats" style={{ display: "flex", gap: "16px", fontSize: "12.5px", color: "var(--muted)" }}>
+            <div className="activity-stats">
               <span><MessagesSquare size={14} /> {metrics?.messages ?? 0} · {t("home.activity.messages")}</span>
               <span><UserRound size={14} /> {metrics?.human_conversations ?? 0} · {t("home.activity.humanHandled")}</span>
             </div>
@@ -378,16 +389,16 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)", gap: "14px", alignItems: "start" }}>
+      <div className="admin-lower">
         <section className="trend-card">
           <h3><Bot size={16} /> {t("home.topAgents.title")}</h3>
           <TopAgentsTable agents={metrics?.top_agents ?? []} t={t} />
         </section>
 
         <section className="trend-card">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
+          <div className="card-head">
             <h3>{t("home.recentAgents.title")}</h3>
-            <Link href="/agents" className="text-link" style={{ fontSize: "13px" }}>{t("home.recentAgents.viewAll")} <ArrowRight size={14} /></Link>
+            <Link href="/agents" className="text-link">{t("home.recentAgents.viewAll")} <ArrowRight size={14} /></Link>
           </div>
           {!loadedCore ? <ListRowsSkeleton rows={4} /> : agents.length ? (
             <div className="compact-list">
