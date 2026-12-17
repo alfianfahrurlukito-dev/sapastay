@@ -1,7 +1,7 @@
 FROM golang:1.27-bookworm AS builder
 
 WORKDIR /app
-ENV GOPROXY=https://goproxy.io,direct
+ENV GOPROXY=https://goproxy.cn,direct
 ENV GOSUMDB=off
 COPY go.mod go.sum ./
 RUN go mod download
