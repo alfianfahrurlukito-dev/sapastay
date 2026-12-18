@@ -3572,6 +3572,15 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
    and both themes keep working.
    ======================================================================== */
 
+/* ---------- Section tab strip ---------- */
+/* A client detail carries ten tabs. Unconstrained, the row grew wider than
+   its column and gave the whole document a horizontal scrollbar, so the
+   fixed sidebar sat on top of the page once the window scrolled right. The
+   strip now scrolls by itself and stays inside the layout. */
+.section-tabs { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-bottom: 1px; scrollbar-width: none; }
+.section-tabs::-webkit-scrollbar { display: none; }
+.section-tabs button { flex: 0 0 auto; white-space: nowrap; }
+
 /* ---------- Display type ---------- */
 .app-layout h1, .app-layout h2, .app-layout h3, .app-layout .kpi-value, .app-layout .brand-word,
 .portal-app h1, .portal-app h2, .portal-app h3, .portal-app .kpi-value, .portal-app .portal-brand strong,
