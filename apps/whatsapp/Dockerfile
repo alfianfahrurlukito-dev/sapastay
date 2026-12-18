@@ -5,7 +5,7 @@ ENV GOPROXY=https://goproxy.cn,https://goproxy.io,https://proxy.golang.org,direc
 ENV GOSUMDB=off
 ENV GOPRIVATE=github.com/sarrazola/*
 COPY go.mod go.sum ./
-RUN go mod vendor
+RUN go mod download
 COPY . .
 RUN go vet ./... && go test ./... && CGO_ENABLED=0 go build -trimpath -o bridge .
 
