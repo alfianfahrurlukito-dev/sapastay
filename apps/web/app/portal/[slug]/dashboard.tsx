@@ -84,7 +84,7 @@ function ConversationTable({ conversations, slug, t, lang, filter }: {
   };
 
   if (filtered.length === 0) {
-    return <p className="muted" style={{ padding: "24px", textAlign: "center" }}>{t("portal.dashboard.recent.empty")}</p>;
+    return <p className="dash-empty">{t("portal.dashboard.recent.empty")}</p>;
   }
 
   return (
@@ -103,23 +103,23 @@ function ConversationTable({ conversations, slug, t, lang, filter }: {
           {filtered.map((row) => (
             <tr key={row.id}>
               <td data-label={t("portal.dashboard.table.contact")}>
-                <Link href={`/portal/${slug}/inbox/${row.id}`} style={{ textDecoration: "none", color: "inherit", display: "flex", alignItems: "center", gap: "8px" }}>
+                <Link href={`/portal/${slug}/inbox/${row.id}`} className="dash-row-link">
                   <span className="dash-recent-avatar"><ChannelIcon channel={row.channel} /></span>
                   <strong>{row.title}</strong>
                   {row.unread && <span className="dash-unread" />}
                 </Link>
               </td>
-              <td data-label={t("portal.dashboard.table.preview")} style={{ maxWidth: "300px" }}>
-                <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", display: "block", color: "var(--muted)" }}>{row.preview}</span>
+              <td data-label={t("portal.dashboard.table.preview")}>
+                <span className="dash-row-preview">{row.preview}</span>
               </td>
               <td data-label={t("portal.dashboard.table.channel")}>
                 <ChannelIcon channel={row.channel} />
-                <span style={{ marginLeft: "6px" }}>{channelLabel(row.channel, t)}</span>
+                <span className="dash-channel-name">{channelLabel(row.channel, t)}</span>
               </td>
               <td data-label={t("portal.dashboard.table.status")}>
                 <StatusBadge status={row.status || "open"} t={t} />
               </td>
-              <td data-label={t("portal.dashboard.table.updated")} style={{ whiteSpace: "nowrap", color: "var(--subtle)", fontSize: "12px" }}>
+              <td data-label={t("portal.dashboard.table.updated")} className="dash-row-time">
                 {when(row.updated_at)}
               </td>
             </tr>
@@ -229,24 +229,14 @@ export function DashboardView({ slug }: { slug: string }) {
       <div className="dashboard-columns">
         <div className="dashboard-main">
           <div className="portal-recent-head">
-            <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 600 }}>{t("portal.dashboard.recent.title")}</h2>
+            <h2>{t("portal.dashboard.recent.title")}</h2>
             <div className="portal-recent-search">
-              <Search size={16} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--muted)" }} />
+              <Search size={16} aria-hidden="true" />
               <input
                 type="text"
                 placeholder={t("portal.dashboard.table.search_placeholder")}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                style={{
-                  padding: "8px 12px 8px 36px",
-                  border: "1px solid var(--line)",
-                  borderRadius: "8px",
-                  background: "var(--surface)",
-                  color: "var(--ink)",
-                  fontSize: "13px",
-                  width: "100%",
-                  outline: "none",
-                }}
               />
             </div>
           </div>
@@ -257,7 +247,7 @@ export function DashboardView({ slug }: { slug: string }) {
             lang={lang}
             filter={filter}
           />
-          <Link href={`/portal/${slug}/inbox`} className="dash-view-all" style={{ marginTop: "16px" }}>
+          <Link href={`/portal/${slug}/inbox`} className="dash-view-all">
             › {t("portal.dashboard.recent.view_all")}
           </Link>
         </div>

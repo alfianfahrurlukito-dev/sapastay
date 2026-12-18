@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Manrope, Plus_Jakarta_Sans } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { ToastProvider } from "@/components/toast";
@@ -7,20 +7,25 @@ import { LanguageProvider } from "@/lib/i18n";
 import { ThemeProvider } from "@/lib/theme";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-script";
 
-// Two families, as the stylesheet has always asked for: Inter carries the
-// interface text, where it stays legible down to the smallest label, and Manrope
-// carries headings and the wordmark. Both are loaded as variable fonts so the
-// weight range costs a single file each.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
-// SapaStay brand family, scoped to the agency shell in globals.css so the
-// client portal keeps its current typefaces. Plus Jakarta Sans carries both
-// interface text and headings in the shell.
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
+// SapaStay editorial hospitality typography:
+// Fraunces carries display headlines, property names, and hero figures;
+// Plus Jakarta Sans carries interface copy, tables, and tabular metrics.
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-fraunces",
+  display: "swap",
+  weight: ["500", "600"],
+  style: ["normal", "italic"],
+});
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "SapaStay — AI agents for your agency",
-  description: "AI agents for hotels and villas, under your agency's brand.",
+  title: "SapaStay — AI Concierge for Hotels & Villas",
+  description: "Warm welcomes, every stay. WhatsApp AI concierge grounded in your property's real data.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -31,7 +36,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   // it stamps on <html> is meant to differ from the server markup.
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${manrope.variable} ${jakarta.variable}`}>
+      <body className={`${fraunces.variable} ${jakarta.variable}`}>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <ThemeProvider>
           <LanguageProvider>

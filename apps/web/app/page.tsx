@@ -60,16 +60,22 @@ function TrendChart({ trend, maxDaily, range, t, lang, loadedMetrics }: {
     );
   }
 
-  const width = 120;
-  const height = 40;
-  const top = 4;
-  const bottom = 36;
+  const width = 600;
+  const height = 180;
+  const top = 16;
+  const bottom = 158;
   const max = Math.max(1, maxDaily);
   const yFor = (count: number) => bottom - (count / max) * (bottom - top);
   const coords = trend.length > 1
     ? trend.map((point, index) => ({ x: (index / (trend.length - 1)) * width, y: yFor(point.count) }))
     : [{ x: 0, y: yFor(trend[0]?.count ?? 0) }, { x: width, y: yFor(trend[0]?.count ?? 0) }];
-  const linePath = coords.map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  // A smooth line: each segment bends through its midpoint, so spikes stay soft.
+  const linePath = coords.reduce((path, point, index) => {
+    if (index === 0) return `M${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+    const previous = coords[index - 1];
+    const midX = ((previous.x + point.x) / 2).toFixed(2);
+    return `${path} C${midX},${previous.y.toFixed(2)} ${midX},${point.y.toFixed(2)} ${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+  }, "");
   const areaPath = `${linePath} L${width},${height} L0,${height} Z`;
   const guides = [top, (top + bottom) / 2, bottom];
 
@@ -123,7 +129,7 @@ function TopAgentsTable({ agents, t }: { agents: TopAgent[]; t: TranslateFn }) {
         <tbody>
           {agents.map((agent, index) => (
             <tr key={agent.id}>
-              <td data-label="#" style={{ fontWeight: 600, color: "var(--muted)" }}>{index + 1}</td>
+              <td data-label="#" className="rank-num">{index + 1}</td>
               <td data-label={t("home.topAgents.agent")}>
                 <Link href={`/agents/${agent.id}`} style={{ textDecoration: "none", color: "inherit", display: "flex", alignItems: "center", gap: "8px" }}>
                   <Bot size={16} style={{ color: "var(--forest)" }} />
