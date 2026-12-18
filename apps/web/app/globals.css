@@ -3449,40 +3449,44 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
 
 /* SapaStay brand theme for the agency shell only. Every token is redefined on
    .app-layout, so the client portal (rendered bare, without the shell) keeps
-   its current palette and typefaces. */
+   its current palette and typefaces. Clean tone: neutral white and cool gray
+   surfaces, one deep green accent, and a quiet teal secondary in place of the
+   warm terracotta and cream. */
 .app-layout {
-  --brand-forest: #14532d;
-  --brand-sage: #2e5a44;
-  --brand-sage-mist: #dce8df;
-  --brand-terra: #c2410c;
-  --brand-terra-text: #a83a0a;
-  --brand-terra-soft: #fbe9dd;
-  --brand-cream: #d8c7a4;
-  --brand-sand: #efe7d8;
-  --brand-track: #efe7d8;
-  --canvas: #faf9f6;
-  --canvas-rgb: 250, 249, 246;
-  --surface-2: #f6f3ea;
-  --surface-3: #efe9dc;
-  --line-soft: #ede7d8;
-  --line: #e0d9c6;
-  --line-strong: #cfc6ad;
-  --ink: #14231b;
-  --ink-2: #2e4034;
-  --muted: #5c6e62;
-  --subtle: #87948a;
-  --accent: #14532d;
-  --accent-hover: #0d4023;
-  --accent-text: #14532d;
-  --accent-soft: #dce8df;
-  --accent-line: #b9d2c0;
-  --accent-rgb: 20, 83, 45;
-  --green: #2e5a44;
-  --green-text: #14532d;
-  --green-soft: #e4efe6;
-  --green-line: #a9c6b2;
-  --green-rgb: 46, 90, 68;
-  --shadow-rgb: 20, 35, 27;
+  --brand-forest: #0f5b3c;
+  --brand-sage: #2f7a5c;
+  --brand-sage-mist: #e6f2ec;
+  --brand-terra: #0e7490;
+  --brand-terra-text: #0c647e;
+  --brand-terra-soft: #e6f4f8;
+  --brand-cream: #64748b;
+  --brand-sand: #f1f5f9;
+  --brand-track: #eef2f6;
+  --canvas: #f6f8fa;
+  --canvas-rgb: 246, 248, 250;
+  --surface-2: #f8fafc;
+  --surface-3: #f1f5f9;
+  --surface-4: #e5ebf1;
+  --surface-5: #cbd5e1;
+  --line-soft: #edf1f5;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --subtle: #94a3b8;
+  --accent: #0f5b3c;
+  --accent-hover: #0b4a30;
+  --accent-text: #0f5b3c;
+  --accent-soft: #e6f2ec;
+  --accent-line: #c2e0d1;
+  --accent-rgb: 15, 91, 60;
+  --green: #2f7a5c;
+  --green-text: #0f5b3c;
+  --green-soft: #e8f4ef;
+  --green-line: #b7dccb;
+  --green-rgb: 47, 122, 92;
+  --shadow-rgb: 15, 23, 42;
   --font-text: var(--font-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-display: var(--font-fraunces), var(--font-jakarta), Georgia, "Times New Roman", serif;
   background: var(--canvas);
@@ -3490,37 +3494,40 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
   font-family: var(--font-text);
 }
 :root[data-theme="dark"] .app-layout {
-  --brand-forest: #cfe3d2;
-  --brand-sage: #7fb491;
-  --brand-sage-mist: #24402e;
-  --brand-terra: #e07a5f;
-  --brand-terra-text: #f2a582;
-  --brand-terra-soft: #3b261b;
-  --brand-cream: #7d6a48;
-  --brand-sand: #1c2b20;
-  --brand-track: #243528;
-  --canvas: #0c1710;
-  --canvas-rgb: 12, 23, 16;
-  --surface-2: #16261a;
-  --surface-3: #1d3224;
-  --line-soft: #213528;
-  --line: #2c4634;
-  --line-strong: #3a5a44;
-  --ink: #edf3ec;
-  --ink-2: #cfdecf;
-  --muted: #9db3a2;
-  --subtle: #748872;
-  --accent: #3e7a54;
-  --accent-hover: #2e5a44;
-  --accent-text: #a7d8b4;
-  --accent-soft: #1e3a28;
-  --accent-line: #35573f;
-  --accent-rgb: 62, 122, 84;
-  --green: #7fb491;
-  --green-text: #a7d8b4;
-  --green-soft: #1e3a28;
-  --green-line: #35573f;
-  --green-rgb: 127, 180, 145;
+  --brand-forest: #e2eee8;
+  --brand-sage: #86c2a9;
+  --brand-sage-mist: #17302a;
+  --brand-terra: #6cc4d8;
+  --brand-terra-text: #8ad4e4;
+  --brand-terra-soft: #153039;
+  --brand-cream: #94a3b8;
+  --brand-sand: #1a2430;
+  --brand-track: #1a2430;
+  --canvas: #0c1118;
+  --canvas-rgb: 12, 17, 24;
+  --surface: #121a24;
+  --surface-2: #151e29;
+  --surface-3: #1b2633;
+  --surface-4: #263242;
+  --surface-5: #3a4a5c;
+  --line-soft: #1d2835;
+  --line: #273444;
+  --line-strong: #3a4a5c;
+  --ink: #eef2f6;
+  --ink-2: #cfd8e3;
+  --muted: #9aa8ba;
+  --subtle: #77869a;
+  --accent: #2f9a6d;
+  --accent-hover: #27855e;
+  --accent-text: #8fd9b6;
+  --accent-soft: #153024;
+  --accent-line: #2c5843;
+  --accent-rgb: 47, 154, 109;
+  --green: #86c2a9;
+  --green-text: #8fd9b6;
+  --green-soft: #153024;
+  --green-line: #2c5843;
+  --green-rgb: 134, 194, 169;
   --shadow-rgb: 0, 0, 0;
 }
 .app-layout .sidebar { background: var(--surface-2); border-right: 1px solid var(--line); }
@@ -3533,8 +3540,8 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
 .app-layout .sidebar-workspace { background: var(--surface); }
 .app-layout .button.primary { background: var(--brand-forest); border-color: var(--brand-forest); }
 .app-layout .button.primary:hover:not(:disabled) { background: var(--brand-sage); border-color: var(--brand-sage); }
-:root[data-theme="dark"] .app-layout .button.primary { background: #35704a; border-color: #35704a; }
-:root[data-theme="dark"] .app-layout .button.primary:hover:not(:disabled) { background: #2e5a44; border-color: #2e5a44; }
+:root[data-theme="dark"] .app-layout .button.primary { background: #1e7a55; border-color: #1e7a55; }
+:root[data-theme="dark"] .app-layout .button.primary:hover:not(:disabled) { background: #196647; border-color: #196647; }
 .app-layout .page-head h1 { letter-spacing: -.01em; }
 .app-layout .panel, .app-layout .metric-card { border-radius: 20px; }
 .app-layout .metric-card { transition: transform .18s ease, box-shadow .18s ease; }
@@ -3542,8 +3549,8 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
 .app-layout .metric-icon.blue { color: var(--brand-forest); background: var(--brand-sage-mist); }
 .app-layout .metric-icon.violet { color: var(--brand-terra-text); background: var(--brand-terra-soft); }
 .app-layout .metric-icon.green { color: var(--brand-sage); background: var(--green-soft); }
-.app-layout .metric-icon.amber { color: #9a6400; background: var(--brand-sand); }
-:root[data-theme="dark"] .app-layout .metric-icon.amber { color: #e8c37a; }
+.app-layout .metric-icon.amber { color: #475569; background: var(--brand-sand); }
+:root[data-theme="dark"] .app-layout .metric-icon.amber { color: #cbd5e1; }
 .app-layout .metric-spark { width: 100%; height: 26px; margin-top: 4px; }
 .app-layout .metric-spark polyline { fill: none; stroke: var(--brand-terra); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .app-layout .trend-chart { margin: 0 22px; padding: 18px 0 0; border-bottom: 1px solid var(--line-soft); }
@@ -3568,8 +3575,8 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
    Fraunces (serif display) for page titles, card titles and headline
    figures; Plus Jakarta Sans for the interface. Warmer rounding, tinted
    icon tiles and softer depth. Built on the existing tokens, so the agency
-   palette (forest/sage/terracotta/cream), the portal's own brand accent
-   and both themes keep working.
+   clean palette (green accent, teal secondary, neutral surfaces), the
+   portal's own brand accent and both themes keep working.
    ======================================================================== */
 
 /* ---------- Section tab strip ---------- */
