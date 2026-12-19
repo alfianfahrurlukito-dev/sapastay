@@ -14,7 +14,7 @@ from decimal import Decimal, ROUND_HALF_UP
 TWO_PLACES = Decimal("0.01")
 # Starter's flat per-reply price. The paid tiers never charge less than one
 # sen above it, so Starter is always the cheapest tier on the AI balance.
-STARTER_FLAT_IDR = Decimal("0.5")
+STARTER_FLAT_IDR = Decimal("0.1")
 PAID_MIN_IDR = STARTER_FLAT_IDR + TWO_PLACES
 
 
