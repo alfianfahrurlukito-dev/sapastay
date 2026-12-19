@@ -1003,7 +1003,8 @@ class PortalDashboardMetric(BaseModel):
     how it moved against the window before (None when there is no base to
     compare with, so the UI shows no arrow instead of a made-up figure)."""
 
-    total: int = 0
+    # Counts are integers; the response rate is a percentage and may be fractional.
+    total: int | float = 0
     # A percentage; may be fractional. None when the previous window was empty.
     growth_pct: float | None = None
 
