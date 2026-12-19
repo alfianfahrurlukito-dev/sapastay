@@ -605,6 +605,50 @@ def test_portal_billing_admin_can_view_and_agent_cannot(authenticated_client, bi
     assert body["recent_entries"] == []
 
 
+def test_portal_ai_usage_shows_balance_and_spend(authenticated_client, billing_on):
+    customer = _portal_billing_setup(authenticated_client)
+    slug = customer["portal_slug"]
+    client_id = uuid.UUID(customer["id"])
+    with TestingSession() as db:
+        hotel = db.get(Client, client_id)
+        hotel.ai_credit_balance_idr = 80_000
+        hotel.wallet_balance_idr = 20_000
+        db.add(LedgerEntry(
+            id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="topup",
+            amount_idr=100_000, tokens=0, reference=f"test:{new_uuid()}", note="Top-up",
+        ))
+        for amount, tokens in ((12_000, 400), (8_000, 250)):
+            db.add(LedgerEntry(
+                id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="ai_debit",
+                amount_idr=-amount, tokens=tokens, reference=f"usage:{new_uuid()}", note="openai/gpt-6-luna",
+            ))
+        db.commit()
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "pablo@portal-billing.example.com", "password": "secure-portal"},
+    )
+    assert authenticated_client.get(f"/api/portal/{slug}/ai-usage").status_code == 403
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "ana@portal-billing.example.com", "password": "secure-portal"},
+    )
+    response = authenticated_client.get(f"/api/portal/{slug}/ai-usage")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ai_credit_balance_idr"] == 80_000
+    assert body["wallet_balance_idr"] == 20_000
+    assert body["total_balance_idr"] == 100_000
+    assert body["spent_total_idr"] == 20_000
+    assert body["tokens_total"] == 650
+    assert body["spent_30d_idr"] == 20_000
+    assert len(body["daily"]) == 30
+    assert sum(day["amount_idr"] for day in body["daily"]) == 20_000
+    assert [entry["amount_idr"] for entry in body["recent"]] == [8_000, 12_000]
+    assert body["recent"][0]["tokens"] == 250
+
+
 def test_create_invoice_unwraps_the_poketo_envelope(billing_on, monkeypatch):
     """Poketo answers {"data": {...}} with the payment link as ``paymentUrl``;
     the invoice we return must expose those fields at the top level."""

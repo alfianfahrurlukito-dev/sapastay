@@ -964,6 +964,36 @@ class PortalReport(BaseModel):
     by_agent: list[ReportAgentRow]
 
 
+class PortalAiUsageDay(BaseModel):
+    date: date
+    amount_idr: int = 0
+    tokens: int = 0
+
+
+class PortalAiUsageEntry(BaseModel):
+    amount_idr: int = 0
+    tokens: int = 0
+    created_at: datetime
+
+
+class PortalAiUsageOut(BaseModel):
+    """The portal's AI token monitoring: what is left to spend and what was
+    spent, over all time and over the last 30 days."""
+
+    ai_credit_balance_idr: int = 0
+    ai_credit_expires_at: datetime | None = None
+    wallet_balance_idr: int = 0
+    total_balance_idr: int = 0
+    spent_total_idr: int = 0
+    tokens_total: int = 0
+    spent_30d_idr: int = 0
+    tokens_30d: int = 0
+    ai_paused: bool = False
+    ai_pause_reason: str = ""
+    daily: list[PortalAiUsageDay]
+    recent: list[PortalAiUsageEntry]
+
+
 class PortalDashboardMetric(BaseModel):
     """One headline number on the portal's home: the current window's total and
     how it moved against the window before (None when there is no base to

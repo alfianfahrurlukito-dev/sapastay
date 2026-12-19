@@ -26,7 +26,7 @@ from ..services import webpush
 from ..services import poketo
 from ..services.billing import billing_configured, create_invoice, effective_ai_credit, prepaid_terms, resolve_billing_tier, resolve_prepaid_months, subscription_price_idr, trial_active, trial_days_left, ai_access
 from ..schemas import ConversationFacets, ConversationReportPage
-from ..schemas import PortalDashboardChannel, PortalDashboardMetric, PortalDashboardOut, PortalDashboardRecent
+from ..schemas import PortalAiUsageDay, PortalAiUsageEntry, PortalAiUsageOut, PortalDashboardChannel, PortalDashboardMetric, PortalDashboardOut, PortalDashboardRecent
 from ..schemas import (
     ContactBlockOptions,
     ContactBlockUpdate,
@@ -2398,6 +2398,84 @@ def portal_conversations_facets(
         ad_body=None, ad_media_type=None, q=q,
     )
     return facets(db, filters)
+
+
+@router.get("/{slug}/ai-usage", dependencies=[Depends(require_permission(BILLING_MANAGE))], response_model=PortalAiUsageOut)
+def portal_ai_usage(
+    slug: str,
+    tz_offset: int = Query(default=0, ge=-840, le=840),
+    client: Client = Depends(_portal_client),
+    db: Session = Depends(get_db),
+):
+    """The portal's AI token monitoring. ``tz_offset`` is the viewer's UTC
+    offset in minutes as JavaScript reports it (positive west), so days group
+    the way the operator's clock reads them. Only the balances and the AI
+    debits the client's own ledger holds are shown, never another client's."""
+    ai_credit, ai_credit_expires_at = effective_ai_credit(client)
+    ai_credit = ai_credit or 0
+    wallet = client.wallet_balance_idr or 0
+    spent_filters = (
+        LedgerEntry.client_id == client.id,
+        LedgerEntry.agency_id == client.agency_id,
+        LedgerEntry.kind == "ai_debit",
+    )
+    spent_total, tokens_total = db.execute(
+        select(
+            func.coalesce(func.sum(-LedgerEntry.amount_idr), 0),
+            func.coalesce(func.sum(LedgerEntry.tokens), 0),
+        ).where(*spent_filters)
+    ).one()
+
+    shift = timedelta(minutes=tz_offset)
+    local_today = (now_utc() - shift).date()
+    first_day = local_today - timedelta(days=29)
+    start = datetime.combine(first_day, time.min, tzinfo=timezone.utc) + shift
+    end = datetime.combine(local_today, time.min, tzinfo=timezone.utc) + shift + timedelta(days=1)
+    local_day = func.date(LedgerEntry.created_at - literal(shift, Interval))
+    rows = db.execute(
+        select(
+            local_day,
+            func.coalesce(func.sum(-LedgerEntry.amount_idr), 0),
+            func.coalesce(func.sum(LedgerEntry.tokens), 0),
+        )
+        .where(*spent_filters, LedgerEntry.created_at >= start, LedgerEntry.created_at < end)
+        .group_by(local_day)
+    ).all()
+    days = {first_day + timedelta(days=i): PortalAiUsageDay(date=first_day + timedelta(days=i)) for i in range(30)}
+    for day, amount, tokens in rows:
+        if isinstance(day, str):
+            day = date.fromisoformat(day)
+        if day in days:
+            days[day] = PortalAiUsageDay(date=day, amount_idr=int(amount), tokens=int(tokens))
+
+    recent_rows = db.scalars(
+        select(LedgerEntry)
+        .where(*spent_filters)
+        .order_by(LedgerEntry.created_at.desc())
+        .limit(20)
+    ).all()
+    allowed, reason = ai_access(client)
+    return PortalAiUsageOut(
+        ai_credit_balance_idr=ai_credit,
+        ai_credit_expires_at=ai_credit_expires_at,
+        wallet_balance_idr=wallet,
+        total_balance_idr=ai_credit + wallet,
+        spent_total_idr=int(spent_total or 0),
+        tokens_total=int(tokens_total or 0),
+        spent_30d_idr=sum(day.amount_idr for day in days.values()),
+        tokens_30d=sum(day.tokens for day in days.values()),
+        ai_paused=not allowed,
+        ai_pause_reason=reason,
+        daily=list(days.values()),
+        recent=[
+            PortalAiUsageEntry(
+                amount_idr=-row.amount_idr,
+                tokens=row.tokens or 0,
+                created_at=row.created_at,
+            )
+            for row in recent_rows
+        ],
+    )
 
 
 @router.get("/{slug}/dashboard", response_model=PortalDashboardOut)

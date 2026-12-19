@@ -3767,6 +3767,56 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
 .dash-row-time { white-space: nowrap; color: var(--subtle); font-size: 12px; }
 .dash-empty { margin: 0; padding: 28px 24px; text-align: center; color: var(--muted); }
 
+/* ---------- Client portal AI usage ---------- */
+.portal-ai-usage { display: grid; gap: 18px; max-width: 1080px; }
+.ai-usage-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ai-usage-kpi {
+  display: grid;
+  gap: 6px;
+  padding: 20px 22px;
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb), calc(.04 * var(--shadow-k))), 0 12px 30px -24px rgba(var(--shadow-rgb), calc(.32 * var(--shadow-k)));
+}
+.ai-usage-kpi .kpi-label { display: flex; align-items: center; gap: 7px; }
+.ai-usage-kpi .kpi-label svg { color: var(--portal-text, var(--accent-text)); }
+.ai-usage-kpi .ai-usage-amount {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.ai-usage-kpi small { color: var(--muted); font-size: 12.5px; }
+.ai-usage-panel {
+  padding: 22px;
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb), calc(.04 * var(--shadow-k))), 0 12px 30px -24px rgba(var(--shadow-rgb), calc(.32 * var(--shadow-k)));
+}
+.ai-usage-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.ai-usage-panel h3 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: -.015em; color: var(--ink); }
+.ai-usage-panel p.muted { margin: 0; }
+.ai-usage-chart { display: flex; align-items: flex-end; gap: 3px; height: 160px; padding-top: 14px; border-bottom: 1px solid var(--line-soft); }
+.ai-usage-bar { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; border-radius: 6px 6px 0 0; }
+.ai-usage-bar:hover { background: var(--surface-2); }
+.ai-usage-bar i { width: 60%; max-width: 16px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--forest); opacity: .85; }
+.ai-usage-bar:hover i { opacity: 1; }
+.ai-usage-bar > span { position: absolute; bottom: calc(100% + 2px); left: 50%; z-index: 5; display: none; padding: 6px 9px; border-radius: 8px; background: var(--inverse); color: white; font-size: 11.5px; white-space: nowrap; transform: translateX(-50%); }
+.ai-usage-bar:hover > span { display: block; }
+.ai-usage-today { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 10.5px; font-style: normal; white-space: nowrap; }
+.ai-usage-axis { display: flex; justify-content: space-between; margin-top: 22px; color: var(--subtle); font-size: 11px; }
+.ai-usage-table td { height: 52px; }
+.ai-usage-table th:last-child, .ai-usage-table td:last-child { text-align: right; }
+.ai-usage-table td:first-child { color: var(--ink); }
+@media (max-width: 900px) {
+  .ai-usage-kpis { grid-template-columns: 1fr; }
+  .ai-usage-bar > span { display: none !important; }
+}
+
 @media (max-width: 900px) {
   .portal-nav .portal-brand strong { display: none; }
   .portal-main { padding: 32px 18px 32px; }
