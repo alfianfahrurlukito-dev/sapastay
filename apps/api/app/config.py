@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     billing_markup_percent: float = 30.0
     # Conversion for the paid SapaAI tiers (Pro and Max). Internal only: the
     # portal never displays this rate.
-    sapa_usd_idr_rate: float = 19000.0
+    sapa_usd_idr_rate: float = 20000.0
     # Subscription invoices, per billing tier. A subscription payment gives
     # access for this many calendar months (the same date next month, clamped
     # to the last day when the month is shorter) and grants the tier's AI
