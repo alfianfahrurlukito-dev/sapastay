@@ -3781,7 +3781,7 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
 
 /* ---------- Client portal AI usage ---------- */
 .portal-ai-usage { display: grid; gap: 18px; max-width: 1080px; }
-.ai-usage-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ai-usage-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .ai-usage-kpi {
   display: grid;
   gap: 6px;
@@ -3822,11 +3822,20 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
 .ai-usage-today { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 10.5px; font-style: normal; white-space: nowrap; }
 .ai-usage-axis { display: flex; justify-content: space-between; margin-top: 22px; color: var(--subtle); font-size: 11px; }
 .ai-usage-table td { height: 52px; }
+.ai-usage-table td strong { font-weight: 600; }
 .ai-usage-table th:last-child, .ai-usage-table td:last-child { text-align: right; }
+.ai-usage-table:not(.ai-usage-models) th:nth-child(3), .ai-usage-table:not(.ai-usage-models) td:nth-child(3) { text-align: right; }
+.ai-usage-models th:nth-child(n+2), .ai-usage-models td:nth-child(n+2) { text-align: right; }
 .ai-usage-table td:first-child { color: var(--ink); }
+.ai-usage-model-id, .ai-usage-unbilled { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
+@media (max-width: 1180px) {
+  .ai-usage-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 900px) {
-  .ai-usage-kpis { grid-template-columns: 1fr; }
   .ai-usage-bar > span { display: none !important; }
+}
+@media (max-width: 560px) {
+  .ai-usage-kpis { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 900px) {

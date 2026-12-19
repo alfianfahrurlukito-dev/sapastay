@@ -972,17 +972,37 @@ class PortalAiUsageDay(BaseModel):
     date: date
     amount_idr: float = 0
     tokens: int = 0
+    replies: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class PortalAiUsageModel(BaseModel):
+    """One model's share of the portal's AI activity, all time."""
+
+    model: str
+    label: str
+    replies: int = 0
+    tokens: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    amount_idr: float = 0
 
 
 class PortalAiUsageEntry(BaseModel):
     amount_idr: float = 0
     tokens: int = 0
     created_at: datetime
+    model: str = ""
+    label: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    billed: bool = False
 
 
 class PortalAiUsageOut(BaseModel):
-    """The portal's AI token monitoring: what is left to spend and what was
-    spent, over all time and over the last 30 days."""
+    """The portal's AI token monitoring: what is left to spend, what was
+    spent, and what the AI actually did, over all time and the last 30 days."""
 
     ai_credit_balance_idr: float = 0
     ai_credit_expires_at: datetime | None = None
@@ -996,6 +1016,15 @@ class PortalAiUsageOut(BaseModel):
     ai_pause_reason: str = ""
     daily: list[PortalAiUsageDay]
     recent: list[PortalAiUsageEntry]
+    replies_total: int = 0
+    replies_30d: int = 0
+    input_tokens_total: int = 0
+    output_tokens_total: int = 0
+    input_tokens_30d: int = 0
+    output_tokens_30d: int = 0
+    avg_daily_spend_30d_idr: float = 0
+    projected_days_left: int | None = None
+    by_model: list[PortalAiUsageModel] = Field(default_factory=list)
 
 
 class PortalDashboardMetric(BaseModel):

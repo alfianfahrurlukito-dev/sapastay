@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.models import Agency, Client, LedgerEntry, PaymentInvoice, UsageRecord, User, WhatsAppChannel, new_uuid, now_utc
+from app.models import Agency, Agent, Client, Conversation, LedgerEntry, PaymentInvoice, UsageRecord, User, WhatsAppChannel, new_uuid, now_utc
 from app.services import billing, poketo
 from app.services import whatsapp_inbound as inbound_service
 from app.services.ai import Completion
@@ -617,10 +617,12 @@ def test_portal_ai_usage_shows_balance_and_spend(authenticated_client, billing_o
             id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="topup",
             amount_idr=100_000, tokens=0, reference=f"test:{new_uuid()}", note="Top-up",
         ))
-        for amount, tokens in ((12_000, 400), (8_000, 250)):
+        now = now_utc()
+        for offset, (amount, tokens) in enumerate(((12_000, 400), (8_000, 250))):
             db.add(LedgerEntry(
                 id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="ai_debit",
                 amount_idr=-amount, tokens=tokens, reference=f"usage:{new_uuid()}", note="openai/gpt-6-luna",
+                created_at=now - timedelta(minutes=2 - offset),
             ))
         db.commit()
 
@@ -647,6 +649,141 @@ def test_portal_ai_usage_shows_balance_and_spend(authenticated_client, billing_o
     assert sum(day["amount_idr"] for day in body["daily"]) == 20_000
     assert [entry["amount_idr"] for entry in body["recent"]] == [8_000, 12_000]
     assert body["recent"][0]["tokens"] == 250
+
+
+def test_portal_ai_usage_counts_unbilled_usage_records(authenticated_client, billing_on):
+    customer = _portal_billing_setup(authenticated_client)
+    slug = customer["portal_slug"]
+    now = now_utc().replace(hour=12, minute=0, second=0, microsecond=0)
+    with TestingSession() as db:
+        hotel = db.get(Client, uuid.UUID(customer["id"]))
+        agent = Agent(
+            id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id,
+            name="Host", provider="openrouter", model="z-ai/glm-5.3:free",
+        )
+        db.add(agent)
+        db.flush()
+        conversation = Conversation(
+            id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id,
+            agent_id=agent.id, channel="widget",
+        )
+        db.add(conversation)
+        other = Client(
+            id=new_uuid(), agency_id=hotel.agency_id, name="Other hotel",
+            portal_slug=f"other-{new_uuid().hex[:8]}",
+        )
+        db.add(other)
+        db.flush()
+        other_agent = Agent(
+            id=new_uuid(), agency_id=hotel.agency_id, client_id=other.id,
+            name="Other host", provider="openrouter", model="other/model",
+        )
+        db.add(other_agent)
+        db.flush()
+        # Free/unbilled replies belong to the hotel even though no ai_debit
+        # ledger row was written for them. Another hotel's usage stays out.
+        db.add_all([
+            UsageRecord(
+                id=new_uuid(), agency_id=hotel.agency_id, agent_id=agent.id,
+                conversation_id=conversation.id, provider="openrouter",
+                model="z-ai/glm-5.3:free", input_tokens=900, output_tokens=300,
+                cost_usd=None, created_at=now - timedelta(hours=2),
+            ),
+            UsageRecord(
+                id=new_uuid(), agency_id=hotel.agency_id, agent_id=agent.id,
+                conversation_id=conversation.id, provider="openrouter",
+                model="meta/muse-ember-1.1:free", input_tokens=500, output_tokens=100,
+                cost_usd=0, created_at=now - timedelta(hours=1),
+            ),
+            UsageRecord(
+                id=new_uuid(), agency_id=hotel.agency_id, agent_id=other_agent.id,
+                provider="openrouter", model="other/model", input_tokens=9_000,
+                output_tokens=1_000, cost_usd=0, created_at=now,
+            ),
+        ])
+        db.commit()
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "ana@portal-billing.example.com", "password": "secure-portal"},
+    )
+    response = authenticated_client.get(f"/api/portal/{slug}/ai-usage")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["spent_total_idr"] == 0
+    assert body["spent_30d_idr"] == 0
+    assert body["replies_total"] == 2 and body["replies_30d"] == 2
+    assert body["tokens_total"] == 1_800 and body["tokens_30d"] == 1_800
+    assert body["input_tokens_total"] == 1_400 and body["output_tokens_total"] == 400
+    assert body["input_tokens_30d"] == 1_400 and body["output_tokens_30d"] == 400
+    assert body["avg_daily_spend_30d_idr"] == 0
+    assert body["projected_days_left"] is None
+    assert body["daily"][-1]["replies"] == 2 and body["daily"][-1]["tokens"] == 1_800
+    assert sum(day["tokens"] for day in body["daily"]) == 1_800
+    assert [(item["model"], item["label"], item["replies"], item["tokens"], item["amount_idr"])
+            for item in body["by_model"]] == [
+        ("z-ai/glm-5.3:free", "SapaAI Starter", 1, 1_200, 0),
+        ("meta/muse-ember-1.1:free", "meta/muse-ember-1.1:free", 1, 600, 0),
+    ]
+    assert [entry["model"] for entry in body["recent"]] == ["meta/muse-ember-1.1:free", "z-ai/glm-5.3:free"]
+    assert [entry["billed"] for entry in body["recent"]] == [False, False]
+    assert [entry["label"] for entry in body["recent"]] == ["meta/muse-ember-1.1:free", "SapaAI Starter"]
+    assert [entry["tokens"] for entry in body["recent"]] == [600, 1_200]
+
+
+def test_portal_ai_usage_links_usage_records_to_debits_once(authenticated_client, billing_on):
+    customer = _portal_billing_setup(authenticated_client)
+    slug = customer["portal_slug"]
+    now = now_utc().replace(hour=12, minute=0, second=0, microsecond=0)
+    with TestingSession() as db:
+        hotel = db.get(Client, uuid.UUID(customer["id"]))
+        agent = Agent(
+            id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id,
+            name="Host", provider="openrouter", model="deepseek/deepseek-v4.1-flash",
+        )
+        db.add(agent)
+        db.flush()
+        conversation = Conversation(
+            id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id,
+            agent_id=agent.id, channel="widget",
+        )
+        db.add(conversation)
+        db.flush()
+        usage = UsageRecord(
+            id=new_uuid(), agency_id=hotel.agency_id, agent_id=agent.id,
+            conversation_id=conversation.id, provider="openrouter",
+            model="deepseek/deepseek-v4.1-flash", input_tokens=1_200, output_tokens=300,
+            cost_usd=0.0002, created_at=now,
+        )
+        db.add(usage)
+        db.add(LedgerEntry(
+            id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="ai_debit",
+            amount_idr=-4, tokens=1_500, reference=f"usage:{usage.id}", created_at=now,
+            note="openrouter/deepseek/deepseek-v4.1-flash [SapaAI Pro]; AI credit Rp4, wallet Rp0",
+        ))
+        db.commit()
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "ana@portal-billing.example.com", "password": "secure-portal"},
+    )
+    response = authenticated_client.get(f"/api/portal/{slug}/ai-usage")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["spent_total_idr"] == 4
+    assert body["tokens_total"] == 1_500 and body["tokens_30d"] == 1_500
+    assert body["replies_total"] == 1 and body["replies_30d"] == 1
+    assert body["daily"][-1]["tokens"] == 1_500 and body["daily"][-1]["replies"] == 1
+    assert len(body["by_model"]) == 1
+    model = body["by_model"][0]
+    assert (model["model"], model["label"], model["replies"], model["tokens"], model["amount_idr"]) == (
+        "deepseek/deepseek-v4.1-flash", "SapaAI Pro", 1, 1_500, 4,
+    )
+    assert len(body["recent"]) == 1
+    entry = body["recent"][0]
+    assert (entry["model"], entry["label"], entry["amount_idr"], entry["tokens"], entry["billed"]) == (
+        "deepseek/deepseek-v4.1-flash", "SapaAI Pro", 4, 1_500, True,
+    )
 
 
 def test_create_invoice_unwraps_the_poketo_envelope(billing_on, monkeypatch):
