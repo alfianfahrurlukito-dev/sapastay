@@ -181,6 +181,7 @@ function AgentForm({ slug, initial, agentId, onBack, onSaved }: {
       <button type="button" className="text-link" onClick={onBack}>
         <ArrowLeft size={15} /> {t("portal.settings.agents.back")}
       </button>
+      <div className="agent-editor">
       <form className="form-fields" onSubmit={save}>
         <div className="form-group">
           <label>{t("portal.settings.agents.name")}</label>
@@ -235,6 +236,7 @@ function AgentForm({ slug, initial, agentId, onBack, onSaved }: {
         </div>
       </form>
       {agentId && <AgentKnowledge slug={slug} agentId={agentId} />}
+      </div>
     </section>
   );
 }
