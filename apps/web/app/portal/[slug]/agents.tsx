@@ -182,60 +182,62 @@ function AgentForm({ slug, initial, agentId, onBack, onSaved }: {
         <ArrowLeft size={15} /> {t("portal.settings.agents.back")}
       </button>
       <div className="agent-editor">
-      <form className="form-fields" onSubmit={save}>
-        <div className="form-group">
-          <label>{t("portal.settings.agents.name")}</label>
-          <input value={draft.name} onChange={set("name")} required />
-        </div>
-        <div className="form-group">
-          <label>{t("portal.settings.agents.instructions")}</label>
-          <textarea rows={6} value={draft.instructions} onChange={set("instructions")} />
-        </div>
-        <div className="form-group">
-          <label>{t("portal.settings.agents.personality")}</label>
-          <textarea rows={3} value={draft.personality} onChange={set("personality")} />
-        </div>
-        <div className="form-group">
-          <label>{t("portal.settings.agents.summary")}</label>
-          <textarea rows={2} value={draft.brief_summary} onChange={set("brief_summary")} />
-        </div>
-        <div className="form-grid">
-          <div className="form-group">
-            <label>{t("portal.settings.agents.products")}</label>
-            <textarea rows={3} value={draft.brief_products} onChange={set("brief_products")} />
+        <form className="form-fields" onSubmit={save}>
+          <label>
+            {t("portal.settings.agents.name")}
+            <input value={draft.name} onChange={set("name")} required />
+          </label>
+          <label>
+            {t("portal.settings.agents.instructions")}
+            <textarea rows={4} value={draft.instructions} onChange={set("instructions")} />
+          </label>
+          <div className="form-grid">
+            <label>
+              {t("portal.settings.agents.personality")}
+              <textarea rows={3} value={draft.personality} onChange={set("personality")} />
+            </label>
+            <label>
+              {t("portal.settings.agents.summary")}
+              <textarea rows={3} value={draft.brief_summary} onChange={set("brief_summary")} />
+            </label>
           </div>
-          <div className="form-group">
-            <label>{t("portal.settings.agents.audience")}</label>
-            <textarea rows={3} value={draft.brief_audience} onChange={set("brief_audience")} />
+          <div className="form-grid">
+            <label>
+              {t("portal.settings.agents.products")}
+              <textarea rows={3} value={draft.brief_products} onChange={set("brief_products")} />
+            </label>
+            <label>
+              {t("portal.settings.agents.audience")}
+              <textarea rows={3} value={draft.brief_audience} onChange={set("brief_audience")} />
+            </label>
           </div>
-        </div>
-        <div className="form-group">
-          <label>{t("portal.settings.agents.policies")}</label>
-          <textarea rows={3} value={draft.brief_policies} onChange={set("brief_policies")} />
-        </div>
-        <div className="form-grid">
-          <div className="form-group">
-            <label>{t("portal.settings.agents.dos")}</label>
-            <textarea rows={3} value={draft.brief_dos} onChange={set("brief_dos")} />
+          <label>
+            {t("portal.settings.agents.policies")}
+            <textarea rows={2} value={draft.brief_policies} onChange={set("brief_policies")} />
+          </label>
+          <div className="form-grid">
+            <label>
+              {t("portal.settings.agents.dos")}
+              <textarea rows={3} value={draft.brief_dos} onChange={set("brief_dos")} />
+            </label>
+            <label>
+              {t("portal.settings.agents.donts")}
+              <textarea rows={3} value={draft.brief_donts} onChange={set("brief_donts")} />
+            </label>
           </div>
-          <div className="form-group">
-            <label>{t("portal.settings.agents.donts")}</label>
-            <textarea rows={3} value={draft.brief_donts} onChange={set("brief_donts")} />
+          <label className="switch-row">
+            <span><strong>{draft.is_active ? t("portal.settings.agents.active") : t("portal.settings.agents.inactive")}</strong></span>
+            <input type="checkbox" checked={draft.is_active} onChange={set("is_active")} />
+          </label>
+          {error && <Alert>{error}</Alert>}
+          <div className="form-actions">
+            {saved && <span className="field-help">{t("portal.settings.agents.saved")}</span>}
+            <button className="button primary" disabled={busy || !draft.name.trim()}>
+              {busy ? <LoaderCircle className="spin" size={16} /> : null} {t("portal.settings.agents.save")}
+            </button>
           </div>
-        </div>
-        <label className="switch-row">
-          <span><strong>{draft.is_active ? t("portal.settings.agents.active") : t("portal.settings.agents.inactive")}</strong></span>
-          <input type="checkbox" checked={draft.is_active} onChange={set("is_active")} />
-        </label>
-        {error && <Alert>{error}</Alert>}
-        <div className="form-actions">
-          {saved && <span className="field-help">{t("portal.settings.agents.saved")}</span>}
-          <button className="button primary" disabled={busy || !draft.name.trim()}>
-            {busy ? <LoaderCircle className="spin" size={16} /> : null} {t("portal.settings.agents.save")}
-          </button>
-        </div>
-      </form>
-      {agentId && <AgentKnowledge slug={slug} agentId={agentId} />}
+        </form>
+        {agentId && <AgentKnowledge slug={slug} agentId={agentId} />}
       </div>
     </section>
   );
@@ -419,7 +421,7 @@ function AgentKnowledge({ slug, agentId }: { slug: string; agentId: string }) {
       <section className="panel documents-panel">
         <div className="panel-head"><div><h3>{t("portal.settings.agents.mediaTitle")}</h3><p>{t("portal.settings.agents.mediaCopy")}</p></div></div>
         <form className="media-form" onSubmit={addMedia}>
-          <button type="button" className={`button secondary${mediaFile ? " media-file-picked" : ""}`} onClick={() => mediaRef.current?.click()} disabled={busy}>
+          <button type="button" className={`button secondary media-pick${mediaFile ? " media-file-picked" : ""}`} onClick={() => mediaRef.current?.click()} disabled={busy}>
             <UploadCloud size={15} /> <span>{mediaFile ? mediaFile.name : t("portal.settings.agents.uploadPdf")}</span>
           </button>
           <input ref={mediaRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf" hidden onChange={(e) => setMediaFile(e.target.files?.[0] ?? null)} />
