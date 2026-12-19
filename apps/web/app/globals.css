@@ -489,6 +489,18 @@ button.text-link { padding: 0; border: 0; background: transparent; cursor: point
 .portal-form .switch-row { min-height: 58px; padding: 12px 16px; gap: 20px; border-radius: 12px; background: var(--surface-2); }
 .portal-form .switch-row:has(input:checked) { border-color: var(--accent-line); background: var(--accent-soft); }
 .portal-form .switch-row strong { font-size: 13.5px; font-weight: 600; }
+.sapa-tier-picker { display: flex; flex-direction: column; gap: 8px; min-width: 0; border: 0; padding: 0; margin: 0; }
+.sapa-tier-picker legend { padding: 0; color: var(--ink-2); font-size: 13px; font-weight: 600; letter-spacing: -.005em; }
+.sapa-tier-picker > p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; font-weight: 400; }
+.sapa-tier-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.portal-form .sapa-tier-option { display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: border-color .16s, background .16s; }
+.portal-form .sapa-tier-option:hover { border-color: var(--line-strong); }
+.portal-form .sapa-tier-option.selected { border-color: var(--accent-line); background: var(--accent-soft); }
+.portal-form .sapa-tier-option input[type="radio"] { margin: 2px 0 0; accent-color: var(--purple); flex: 0 0 auto; }
+.sapa-tier-option span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sapa-tier-option strong { color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.sapa-tier-option small { color: var(--muted); font-size: 12px; line-height: 1.4; font-weight: 400; }
+@media (max-width: 760px) { .sapa-tier-options { grid-template-columns: 1fr; } }
 .portal-form .form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
 .portal-form .form-actions .field-help, .portal-form .form-actions .form-saved { margin: 0 auto 0 0; color: var(--green-text); font-weight: 600; }
 .portal-form .form-actions .button { min-height: 42px; padding: 0 20px; border-radius: 11px; font-size: 13.5px; }

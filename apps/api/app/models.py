@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, LargeBinary, Numeric, String, Text, UniqueConstraint
 from sqlalchemy import text
@@ -89,9 +90,9 @@ class Client(Base):
     # the AI credit bucket holds the current subscription period's included
     # AI credit and expires with the paid period. LedgerEntry is the journal
     # behind both. Null subscription expiry means no paid period bought yet.
-    wallet_balance_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    wallet_balance_idr: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0"), server_default="0")
     billing_tier: Mapped[str] = mapped_column(String(20), default="complete", server_default="complete")
-    ai_credit_balance_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    ai_credit_balance_idr: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0"), server_default="0")
     ai_credit_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     subscription_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # End of the free trial granted at self-service sign-up. Null for
@@ -275,6 +276,14 @@ class Agent(Base):
     # it puts the caller through to ``transfer_number`` (E.164) when
     # ``transfer_when`` says so, or tells them someone will call back.
     kind: Mapped[str] = mapped_column(String(20), default="chat", server_default="chat")
+    # SapaAI tier key derived from ``model`` ("starter", "pro", "max"), or ""
+    # when the model is not one of the SapaAI tiers. Read by the portal API.
+    @property
+    def sapa_tier(self) -> str:
+        from .services.sapa_tiers import tier_for_model
+
+        tier = tier_for_model(self.model)
+        return tier.key if tier else ""
     voice_id: Mapped[str] = mapped_column(String(80), default="", server_default="")
     voice_name: Mapped[str] = mapped_column(String(180), default="", server_default="")
     greeting: Mapped[str] = mapped_column(Text, default="", server_default="")
@@ -710,7 +719,7 @@ class LedgerEntry(Base):
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
     client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(30))  # topup | subscription | pms_setup | trial | ai_debit | manual | refund
-    amount_idr: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    amount_idr: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0"), server_default="0")
     tokens: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     reference: Mapped[str] = mapped_column(String(180))
     note: Mapped[str] = mapped_column(String(300), default="", server_default="")

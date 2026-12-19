@@ -39,7 +39,10 @@ type BillingSummary = {
 const PRESETS = [50_000, 100_000, 299_000, 500_000];
 
 function rupiah(value: number): string {
-  return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
+  const fraction = Number.isInteger(value) ? 0 : 2;
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency", currency: "IDR", minimumFractionDigits: fraction, maximumFractionDigits: fraction,
+  }).format(value);
 }
 
 /** The portal's Billing tab (admins only, gated by the billing.manage

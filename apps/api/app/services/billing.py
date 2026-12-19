@@ -21,6 +21,7 @@ import logging
 import math
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
 import httpx
 from sqlalchemy import select
@@ -28,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import Agent, Client, LedgerEntry, PaymentInvoice, UsageRecord, new_uuid, now_utc
-from . import poketo
+from . import poketo, sapa_tiers
 from .usage import register_usage_hook
 
 logger = logging.getLogger(__name__)
@@ -205,9 +206,13 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
     if not billing_configured():
         return
     settings = get_settings()
-    amount = poketo.idr_cost_for_usage(
-        record.cost_usd, settings.billing_usd_idr_rate, settings.billing_markup_percent
-    )
+    tier = sapa_tiers.tier_for_model(record.model)
+    if tier is not None:
+        amount = sapa_tiers.debit_amount(tier, record.cost_usd, settings.sapa_usd_idr_rate)
+    else:
+        amount = poketo.idr_cost_for_usage(
+            record.cost_usd, settings.billing_usd_idr_rate, settings.billing_markup_percent
+        )
     if amount is None:
         return
     reference = f"usage:{record.id}"
@@ -229,8 +234,10 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
     client.ai_credit_expires_at = credit_expires_at
     client.wallet_balance_idr -= from_wallet
     note = f"{record.provider}/{record.model}"
+    if tier is not None:
+        note += f" [{tier.label}]"
     if from_credit:
-        note += f"; AI credit Rp{from_credit:,}, wallet Rp{from_wallet:,}"
+        note += f"; AI credit Rp{_money(from_credit)}, wallet Rp{_money(from_wallet)}"
     db.add(
         LedgerEntry(
             id=new_uuid(),
@@ -243,6 +250,12 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
             note=note,
         )
     )
+
+
+def _money(value) -> str:
+    """Rupiah for a ledger note: whole amounts without decimals, fractions with two."""
+    number = Decimal(str(value))
+    return f"{number:,.0f}" if number == number.to_integral_value() else f"{number:,.2f}"
 
 
 def register_billing_hook() -> None:

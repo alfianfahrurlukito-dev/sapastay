@@ -186,6 +186,7 @@ export type PortalAgent = {
   brief_donts: string;
   is_active: boolean;
   kind: string;
+  sapa_tier: string;
   created_at: string;
   updated_at: string;
 };

@@ -94,6 +94,7 @@ from ..schemas import (
 )
 from ..security import create_portal_token, decode_portal_token, verify_password
 from ..services import channel_accounts
+from ..services.sapa_tiers import model_for_tier
 from ..services.capture import field_definitions
 from ..services.contact_blocks import hard_block_unavailable, lift_hard_block, place_hard_block
 from ..services.contacts import display_name, merge_contacts, normalize_phone, rename_conversations
@@ -419,8 +420,8 @@ def portal_billing(
     return {
         "billing_configured": billing_configured(),
         "billing_tier": resolve_billing_tier(client.billing_tier),
-        "wallet_balance_idr": client.wallet_balance_idr,
-        "ai_credit_balance_idr": ai_credit,
+        "wallet_balance_idr": float(client.wallet_balance_idr or 0),
+        "ai_credit_balance_idr": float(ai_credit or 0),
         "ai_credit_expires_at": ai_credit_expires_at,
         "subscription_expires_at": client.subscription_expires_at,
         "trial_ends_at": client.trial_ends_at,
@@ -450,7 +451,7 @@ def portal_billing(
         "recent_entries": [
             {
                 "kind": entry.kind,
-                "amount_idr": entry.amount_idr,
+                "amount_idr": float(entry.amount_idr or 0),
                 "tokens": entry.tokens,
                 "note": entry.note,
                 "created_at": entry.created_at,
@@ -699,7 +700,6 @@ def portal_agents(slug: str, client: Client = Depends(_portal_client), db: Sessi
 # profile feeds every agent through build_system_prompt, so what the client
 # wrote in the Profile tab is what the agent answers from.
 
-PORTAL_AGENT_MODEL = ""
 PORTAL_AGENT_PROMPT_LANGUAGE = "en"
 
 
@@ -724,12 +724,14 @@ def portal_create_agent(
     client: Client = Depends(_portal_client),
     db: Session = Depends(get_db),
 ):
+    data = payload.model_dump()
+    tier_key = data.pop("sapa_tier", None)
     agent = Agent(
         agency_id=client.agency_id,
         client_id=client.id,
-        model=PORTAL_AGENT_MODEL,
+        model=model_for_tier(tier_key),
         prompt_language=PORTAL_AGENT_PROMPT_LANGUAGE,
-        **payload.model_dump(),
+        **data,
     )
     db.add(agent)
     db.commit()
@@ -756,7 +758,11 @@ def portal_update_agent(
     db: Session = Depends(get_db),
 ):
     agent = _portal_agent(db, client, agent_id)
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    values = payload.model_dump(exclude_unset=True)
+    tier_key = values.pop("sapa_tier", None)
+    if tier_key is not None:
+        agent.model = model_for_tier(tier_key)
+    for key, value in values.items():
         setattr(agent, key, value)
     db.commit()
     db.refresh(agent)
@@ -2446,7 +2452,7 @@ def portal_ai_usage(
         if isinstance(day, str):
             day = date.fromisoformat(day)
         if day in days:
-            days[day] = PortalAiUsageDay(date=day, amount_idr=int(amount), tokens=int(tokens))
+            days[day] = PortalAiUsageDay(date=day, amount_idr=float(amount or 0), tokens=int(tokens))
 
     recent_rows = db.scalars(
         select(LedgerEntry)
@@ -2456,11 +2462,11 @@ def portal_ai_usage(
     ).all()
     allowed, reason = ai_access(client)
     return PortalAiUsageOut(
-        ai_credit_balance_idr=ai_credit,
+        ai_credit_balance_idr=float(ai_credit),
         ai_credit_expires_at=ai_credit_expires_at,
-        wallet_balance_idr=wallet,
-        total_balance_idr=ai_credit + wallet,
-        spent_total_idr=int(spent_total or 0),
+        wallet_balance_idr=float(wallet),
+        total_balance_idr=float(ai_credit + wallet),
+        spent_total_idr=float(spent_total or 0),
         tokens_total=int(tokens_total or 0),
         spent_30d_idr=sum(day.amount_idr for day in days.values()),
         tokens_30d=sum(day.tokens for day in days.values()),
@@ -2469,7 +2475,7 @@ def portal_ai_usage(
         daily=list(days.values()),
         recent=[
             PortalAiUsageEntry(
-                amount_idr=-row.amount_idr,
+                amount_idr=float(-(row.amount_idr or 0)),
                 tokens=row.tokens or 0,
                 created_at=row.created_at,
             )

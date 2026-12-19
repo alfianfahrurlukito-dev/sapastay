@@ -24,7 +24,10 @@ type AiUsage = {
 };
 
 function rupiah(value: number): string {
-  return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
+  const fraction = Number.isInteger(value) ? 0 : 2;
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency", currency: "IDR", minimumFractionDigits: fraction, maximumFractionDigits: fraction,
+  }).format(value);
 }
 
 function shortDate(iso: string, locale: string): string {

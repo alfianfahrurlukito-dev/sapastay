@@ -142,8 +142,8 @@ def client_balance(
     return {
         "client_id": str(client.id),
         "billing_tier": resolve_billing_tier(client.billing_tier),
-        "wallet_balance_idr": client.wallet_balance_idr,
-        "ai_credit_balance_idr": ai_credit_balance_idr,
+        "wallet_balance_idr": float(client.wallet_balance_idr or 0),
+        "ai_credit_balance_idr": float(ai_credit_balance_idr or 0),
         "ai_credit_expires_at": ai_credit_expires_at,
         "subscription_expires_at": client.subscription_expires_at,
         "prepaid_terms": prepaid_terms(get_settings()),
@@ -154,7 +154,7 @@ def client_balance(
         "recent_entries": [
             {
                 "kind": entry.kind,
-                "amount_idr": entry.amount_idr,
+                "amount_idr": float(entry.amount_idr or 0),
                 "tokens": entry.tokens,
                 "reference": entry.reference,
                 "note": entry.note,
@@ -207,9 +207,9 @@ def manual_subscription(
         "amount_idr": amount,
         "granted_ai_credit_idr": result["granted_ai_credit_idr"],
         "subscription_expires_at": client.subscription_expires_at,
-        "ai_credit_balance_idr": ai_credit_balance_idr,
+        "ai_credit_balance_idr": float(ai_credit_balance_idr or 0),
         "ai_credit_expires_at": ai_credit_expires_at,
-        "wallet_balance_idr": client.wallet_balance_idr,
+        "wallet_balance_idr": float(client.wallet_balance_idr or 0),
     }
 
 
@@ -280,8 +280,8 @@ def billing_overview(
                 "trial_ends_at": client.trial_ends_at,
                 "trial_days_left": days_left,
                 "subscription_expires_at": client.subscription_expires_at,
-                "wallet_balance_idr": client.wallet_balance_idr or 0,
-                "ai_credit_balance_idr": credit,
+                "wallet_balance_idr": float(client.wallet_balance_idr or 0),
+                "ai_credit_balance_idr": float(credit or 0),
                 "ai_credit_expires_at": credit_expires,
                 "pms_setup_paid_at": client.pms_setup_paid_at,
             }

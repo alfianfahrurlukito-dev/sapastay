@@ -175,6 +175,7 @@ class AgentSummary(ORMModel):
     name: str
     is_active: bool
     kind: str = "chat"
+    sapa_tier: str = ""
 
 
 class ClientOut(ORMModel):
@@ -462,6 +463,7 @@ class PortalAgentCreate(BaseModel):
     brief_dos: str = Field(default="", max_length=4000)
     brief_donts: str = Field(default="", max_length=4000)
     is_active: bool = True
+    sapa_tier: Literal["starter", "pro", "max"] = "starter"
 
 
 class PortalAgentUpdate(BaseModel):
@@ -475,6 +477,7 @@ class PortalAgentUpdate(BaseModel):
     brief_dos: str | None = Field(default=None, max_length=4000)
     brief_donts: str | None = Field(default=None, max_length=4000)
     is_active: bool | None = None
+    sapa_tier: Literal["starter", "pro", "max"] | None = None
 
 
 class PortalAgentOut(ORMModel):
@@ -490,6 +493,7 @@ class PortalAgentOut(ORMModel):
     brief_donts: str
     is_active: bool
     kind: str
+    sapa_tier: str = ""
     created_at: datetime
     updated_at: datetime
 
@@ -966,12 +970,12 @@ class PortalReport(BaseModel):
 
 class PortalAiUsageDay(BaseModel):
     date: date
-    amount_idr: int = 0
+    amount_idr: float = 0
     tokens: int = 0
 
 
 class PortalAiUsageEntry(BaseModel):
-    amount_idr: int = 0
+    amount_idr: float = 0
     tokens: int = 0
     created_at: datetime
 
@@ -980,13 +984,13 @@ class PortalAiUsageOut(BaseModel):
     """The portal's AI token monitoring: what is left to spend and what was
     spent, over all time and over the last 30 days."""
 
-    ai_credit_balance_idr: int = 0
+    ai_credit_balance_idr: float = 0
     ai_credit_expires_at: datetime | None = None
-    wallet_balance_idr: int = 0
-    total_balance_idr: int = 0
-    spent_total_idr: int = 0
+    wallet_balance_idr: float = 0
+    total_balance_idr: float = 0
+    spent_total_idr: float = 0
     tokens_total: int = 0
-    spent_30d_idr: int = 0
+    spent_30d_idr: float = 0
     tokens_30d: int = 0
     ai_paused: bool = False
     ai_pause_reason: str = ""
