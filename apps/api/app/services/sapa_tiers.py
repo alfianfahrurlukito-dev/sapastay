@@ -12,6 +12,10 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 TWO_PLACES = Decimal("0.01")
+# Starter's flat per-reply price. The paid tiers never charge less than one
+# sen above it, so Starter is always the cheapest tier on the AI balance.
+STARTER_FLAT_IDR = Decimal("0.5")
+PAID_MIN_IDR = STARTER_FLAT_IDR + TWO_PLACES
 
 
 @dataclass(frozen=True)
@@ -24,7 +28,7 @@ class SapaTier:
 
 
 SAPA_TIERS: tuple[SapaTier, ...] = (
-    SapaTier("starter", "SapaAI Starter", "z-ai/glm-5.3:free", flat_idr=Decimal("0.5")),
+    SapaTier("starter", "SapaAI Starter", "z-ai/glm-5.3:free", flat_idr=STARTER_FLAT_IDR),
     SapaTier("pro", "SapaAI Pro", "deepseek/deepseek-v4.1-flash"),
     SapaTier("max", "SapaAI Max", "openai/gpt-5.4-nano"),
 )
@@ -52,12 +56,13 @@ def debit_amount(tier: SapaTier, cost_usd: float | None, usd_idr_rate: float) ->
     """Rupiah to charge one reply for a SapaAI tier.
 
     Starter always charges its flat per-reply price (the free model reports no
-    cost). The paid tiers convert the reported USD cost; a reply the provider
-    left unpriced returns None, like any other unpriced usage.
+    cost). The paid tiers convert the reported USD cost, floored at
+    ``PAID_MIN_IDR`` so they always cost more than Starter; a reply the
+    provider left unpriced returns None, like any other unpriced usage.
     """
     if tier.flat_idr is not None:
         return tier.flat_idr
     if cost_usd is None or cost_usd <= 0 or usd_idr_rate <= 0:
         return None
     amount = (Decimal(str(cost_usd)) * Decimal(str(usd_idr_rate))).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-    return max(TWO_PLACES, amount)
+    return max(PAID_MIN_IDR, amount)
