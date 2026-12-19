@@ -14,6 +14,8 @@ const en = {
     step2Desc: "Define instructions and personality.",
     step3Title: "Connect your model",
     step3Desc: "Use your own API key.",
+    step4Title: "Chat with AI Agent",
+    step4Desc: "Start a conversation with your hotel's AI agent",
     dismiss: "Hide",
   },
   metrics: {
@@ -83,6 +85,8 @@ const es: typeof en = {
     step2Desc: "Define instrucciones y personalidad.",
     step3Title: "Conecta tu modelo",
     step3Desc: "Usa tu propia clave de API.",
+    step4Title: "Chatea con el Agente AI",
+    step4Desc: "Inicia una conversación con el agente AI de tu hotel",
     dismiss: "Ocultar",
   },
   metrics: {

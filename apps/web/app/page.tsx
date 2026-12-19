@@ -334,6 +334,14 @@ export default function HomePage() {
               {loadedCore ? <span>{modelConnected ? "✓" : "3"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}
               <div><strong>{t("home.nextSteps.step3Title")}</strong><small>{t("home.nextSteps.step3Desc")}</small></div>
             </li>
+            <li className={loadedCore && modelConnected ? "done" : ""}>
+              {loadedCore ? <span>{modelConnected ? "✓" : "4"}</span> : <span><Skeleton style={{ width: 18, height: 18, borderRadius: 999 }} /></span>}
+              <div onClick={() => window.location.href = '/agents'}
+                   className="pointer-events cursor-pointer"
+                   style={{ padding: '8px 0', fontSize: '0.875rem' }}>
+                <strong>{t("home.nextSteps.step4Title")}</strong><small>{t("home.nextSteps.step4Desc")}</small>
+              </div>
+            </li>
           </ol>
         </section>
       )}
