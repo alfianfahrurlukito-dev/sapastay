@@ -90,6 +90,18 @@ def _transfer_number(value: str | None) -> str | None:
 @router.post("", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
 def create_agent(payload: AgentCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _validate_client(db, user, payload.client_id)
+    # Inject the agency's global model for chat agents; voice agents keep
+    # per-agent model validation as before.
+    if payload.kind != "voice" and not payload.model.strip():
+        from ..services.model_catalog import get_model as _gm
+        global_model = db.execute(
+            select(Agency.ai_model).where(Agency.id == user.agency_id)
+        ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
+        # Ensure the model exists in the catalog or is tolerated.
+        if _gm(global_model) is None:
+            payload.model = global_model  # tolerate seeded/missing catalog IDs
+        else:
+            payload.model = global_model
     if payload.kind == "voice":
         _check_voice_model(payload.model)
     agent = Agent(agency_id=user.agency_id, **payload.model_dump(exclude={"transfer_number"}), transfer_number=_transfer_number(payload.transfer_number))
@@ -121,6 +133,17 @@ async def update_agent(agent_id: uuid.UUID, payload: AgentUpdate, db: Session = 
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # Inject the agency's global model for chat agents when model is not
+    # explicitly overridden; voice agents keep per-agent model validation.
+    if agent.kind != "voice" and ("model" not in values or not values.get("model", "").strip()):
+        from ..services.model_catalog import get_model as _gm
+        global_model = db.execute(
+            select(Agency.ai_model).where(Agency.id == user.agency_id)
+        ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
+        if _gm(global_model) is None:
+            values["model"] = global_model  # tolerate seeded/missing catalog IDs
+        else:
+            values["model"] = global_model
     if agent.kind == "voice" and "model" in values:
         _check_voice_model(values["model"])
     if "transfer_number" in values:

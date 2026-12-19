@@ -725,11 +725,24 @@ def portal_create_agent(
     db: Session = Depends(get_db),
 ):
     data = payload.model_dump()
+    # Remove sapa_tier; inject the agency's global model for chat agents.
+    # Portal agents cannot choose model/provider/tier — the agency superadmin
+    # chooses one global model via Agency.ai_model.
     tier_key = data.pop("sapa_tier", None)
+    if not data.get("model", "").strip():
+        # No model provided: inject the agency's global model.
+        global_model = db.execute(
+            select(Agency.ai_model).where(Agency.id == client.agency_id)
+        ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
+        data["model"] = global_model
+    else:
+        # Model explicitly provided (e.g. from tier lookup); keep it as-is
+        # but ensure it's retained even if empty string falls through.
+        data["model"] = data.get("model", "")
     agent = Agent(
         agency_id=client.agency_id,
         client_id=client.id,
-        model=model_for_tier(tier_key),
+        model=data.get("model", ""),
         prompt_language=PORTAL_AGENT_PROMPT_LANGUAGE,
         **data,
     )
@@ -759,9 +772,19 @@ def portal_update_agent(
 ):
     agent = _portal_agent(db, client, agent_id)
     values = payload.model_dump(exclude_unset=True)
+    # Remove sapa_tier; inject the agency's global model for chat agents.
+    # Portal agents cannot choose model/provider/tier — the agency superadmin
+    # chooses one global model via Agency.ai_model.
     tier_key = values.pop("sapa_tier", None)
-    if tier_key is not None:
-        agent.model = model_for_tier(tier_key)
+    if not values.get("model", "").strip():
+        # No model override: inject the agency's global model for chat agents.
+        # Voice agents keep their per-agent model (already set).
+        if agent.kind != "voice":
+            global_model = db.execute(
+                select(Agency.ai_model).where(Agency.id == client.agency_id)
+            ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
+            values["model"] = global_model
+        # else: voice agent model stays as-is
     for key, value in values.items():
         setattr(agent, key, value)
     db.commit()

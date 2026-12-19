@@ -35,6 +35,8 @@ class AgencyOut(ORMModel):
     slug: str
     brand_color: str
     logo_url: str | None = None
+    # One global AI model for every chat agent of the agency (0074).
+    ai_model: str
     # Where the deployment publishes its mobile app, for the agency to pass on.
     ios_app_url: str | None = None
     android_app_url: str | None = None
@@ -44,6 +46,7 @@ class AgencyUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=180)
     slug: str | None = Field(default=None, min_length=2, max_length=180)
     brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    ai_model: str | None = Field(default=None, max_length=180)
 
 
 class UserOut(ORMModel):
@@ -175,7 +178,6 @@ class AgentSummary(ORMModel):
     name: str
     is_active: bool
     kind: str = "chat"
-    sapa_tier: str = ""
 
 
 class ClientOut(ORMModel):
@@ -463,7 +465,6 @@ class PortalAgentCreate(BaseModel):
     brief_dos: str = Field(default="", max_length=4000)
     brief_donts: str = Field(default="", max_length=4000)
     is_active: bool = True
-    sapa_tier: Literal["starter", "pro", "max"] = "starter"
 
 
 class PortalAgentUpdate(BaseModel):
@@ -477,7 +478,6 @@ class PortalAgentUpdate(BaseModel):
     brief_dos: str | None = Field(default=None, max_length=4000)
     brief_donts: str | None = Field(default=None, max_length=4000)
     is_active: bool | None = None
-    sapa_tier: Literal["starter", "pro", "max"] | None = None
 
 
 class PortalAgentOut(ORMModel):
@@ -493,7 +493,6 @@ class PortalAgentOut(ORMModel):
     brief_donts: str
     is_active: bool
     kind: str
-    sapa_tier: str = ""
     created_at: datetime
     updated_at: datetime
 

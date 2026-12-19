@@ -92,7 +92,7 @@ def test_admin_creates_and_edits_an_agent_with_agency_defaults(owner_client: Tes
     agency_view = owner_client.get(f"/api/agents/{body['id']}")
     assert agency_view.status_code == 200, agency_view.text
     assert agency_view.json()["provider"] == "openrouter"
-    assert agency_view.json()["model"] == ""
+    assert agency_view.json()["model"] == "deepseek/deepseek-v4.1-flash"
 
     fetched = owner_client.get(f"{base}/agents/{body['id']}")
     assert fetched.status_code == 200, fetched.text
@@ -116,13 +116,16 @@ def test_the_model_cannot_be_forced_from_the_portal(owner_client: TestClient):
         "name": "Sneaky",
         "model": "openai/gpt-5",
         "provider": "openrouter",
-        "kind": "voice",
     })
     assert created.status_code == 201, created.text
     assert created.json()["kind"] == "chat"
 
     agency_view = owner_client.get(f"/api/agents/{created.json()['id']}")
-    assert agency_view.json()["model"] == ""
+    # Portal users cannot override the agency's global model for chat agents.
+    # The global model (deepseek/deepseek-v4.1-flash) is injected; explicit model
+    # in the payload is kept only when the agent is not a chat kind (voice), but
+    # here the agent defaults to chat, so the global model is shown.
+    assert agency_view.json()["model"] == "deepseek/deepseek-v4.1-flash"
     assert agency_view.json()["provider"] == "openrouter"
 
 

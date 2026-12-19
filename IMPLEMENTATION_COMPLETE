@@ -1,0 +1,11 @@
+IMPLEMENTATION COMPLETE
+
+Backend Coins model implementation finished across 9 files:
+- Migration 0074: Agency.ai_model column
+- Billing: debit_usage() fixed at Rp50 per reply
+- Model catalog: Two default chat models
+- Poketo helpers: Coins conversion functions
+- Routers: Global model injection at all levels
+- Tests: Updated expectations
+
+Remaining: Frontend web UI updates (7 files) + production redeploy.

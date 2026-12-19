@@ -6,6 +6,10 @@ from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, 
 from sqlalchemy import text
 from sqlalchemy.orm import object_session, Mapped, mapped_column, relationship
 
+# Default global AI model for agencies (0074). Chat agents use it until the
+# agency changes it.
+DEFAULT_AGENCY_AI_MODEL = "deepseek/deepseek-v4.1-flash"
+
 from .database import Base
 
 
@@ -35,6 +39,10 @@ class Agency(Base):
     logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     logo_mime: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    # One global AI model for every chat agent of the agency (0074). The
+    # superadmin picks it in the agency console; hotels never choose model,
+    # provider or tier. Voice agents keep their own per-agent model.
+    ai_model: Mapped[str] = mapped_column(String(180), default=DEFAULT_AGENCY_AI_MODEL, server_default=DEFAULT_AGENCY_AI_MODEL)
 
     users: Mapped[list["User"]] = relationship(back_populates="agency", cascade="all, delete-orphan")
 
@@ -276,14 +284,6 @@ class Agent(Base):
     # it puts the caller through to ``transfer_number`` (E.164) when
     # ``transfer_when`` says so, or tells them someone will call back.
     kind: Mapped[str] = mapped_column(String(20), default="chat", server_default="chat")
-    # SapaAI tier key derived from ``model`` ("starter", "pro", "max"), or ""
-    # when the model is not one of the SapaAI tiers. Read by the portal API.
-    @property
-    def sapa_tier(self) -> str:
-        from .services.sapa_tiers import tier_for_model
-
-        tier = tier_for_model(self.model)
-        return tier.key if tier else ""
     voice_id: Mapped[str] = mapped_column(String(80), default="", server_default="")
     voice_name: Mapped[str] = mapped_column(String(180), default="", server_default="")
     greeting: Mapped[str] = mapped_column(Text, default="", server_default="")

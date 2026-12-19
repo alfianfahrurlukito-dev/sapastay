@@ -31,6 +31,7 @@ from ..config import get_settings
 from ..models import Agent, Client, LedgerEntry, PaymentInvoice, UsageRecord, new_uuid, now_utc
 from . import poketo, sapa_tiers
 from .usage import register_usage_hook
+from poketo import COIN_PRICE_IDR, COINS_PER_PACK, COIN_PACK_PRICE_IDR
 
 logger = logging.getLogger(__name__)
 
@@ -200,51 +201,60 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
     """Usage hook: debit one reply's rupiah cost from its client's AI credit, then wallet.
 
     Runs inside the caller's session before its commit, so the debit and the
-    usage record land together or not at all. A reply whose provider reported
-    no cost cannot be priced here; the reports already value it at list
-    price, and it is left undebited rather than guessed at."""
+    usage record land together or not at all.
+
+    Coins model (0074): 1 AI reply = 1 coin (Rp50 / chat), charged only when
+    ``purpose == "reply"``.  Other purposes (summary, call, closing_task,
+    media, etc.) stay unbilled with free usage visible.
+
+    A reply whose provider reported no cost cannot be priced here; the reports
+    already value it at list price, and it is left undebited rather than guessed at.
+
+    When billing is disabled the function is a no-op so an installation that does
+    not sell usage keeps behaving exactly as before.
+    """
     if not billing_configured():
         return
     settings = get_settings()
-    tier = sapa_tiers.tier_for_model(record.model)
-    if tier is not None:
-        amount = sapa_tiers.debit_amount(tier, record.cost_usd, settings.sapa_usd_idr_rate)
-    else:
-        amount = poketo.idr_cost_for_usage(
-            record.cost_usd, settings.billing_usd_idr_rate, settings.billing_markup_percent
-        )
-    if amount is None:
+
+    # --- Coins model: fixed 1 coin (Rp50) per reply only for purpose == "reply" ---
+    if getattr(record, "purpose", None) != "reply":
+        # Non-reply purposes (summary, call, closing_task, media, etc.) stay
+        # unbilled; their usage remains visible in the portal without ledger debit.
         return
+
     reference = f"usage:{record.id}"
     already = db.execute(
         select(LedgerEntry.id).where(LedgerEntry.reference == reference)
     ).first()
     if already is not None:
         return
+
     client = _client_for_usage(db, record, conversation)
     if client is None:
         logger.warning("No billable client for usage record %s", record.id)
         return
-    # Spend the current period's AI credit first (an expired leftover is
-    # discarded here), then the wallet. The journal entry keeps the split in
-    # its note so the two balances stay reconcilable against it.
+
+    # Fixed 1 coin (Rp50) per reply in the Coins model.
+    amount_idr = COIN_PRICE_IDR  # Rp50
+
+    # Spend the current period's AI credit first, then the wallet.
+    # The journal entry keeps the split in its note so the two balances stay
+    # reconcilable against it.
     available_credit, credit_expires_at = effective_ai_credit(client)
-    from_credit, from_wallet = poketo.split_usage_debit(amount, available_credit)
+    from_credit, from_wallet = poketo.split_usage_debit(amount_idr, available_credit)
     client.ai_credit_balance_idr = available_credit - from_credit
     client.ai_credit_expires_at = credit_expires_at
     client.wallet_balance_idr -= from_wallet
-    note = f"{record.provider}/{record.model}"
-    if tier is not None:
-        note += f" [{tier.label}]"
-    if from_credit:
-        note += f"; AI credit Rp{_money(from_credit)}, wallet Rp{_money(from_wallet)}"
+    # Legacy note parsing: record provider + model + coin charge.
+    note = f"{record.provider}/{record.model}; AI credit Rp{poketo._money(from_credit)}, wallet Rp{poketo._money(from_wallet)}"
     db.add(
         LedgerEntry(
             id=new_uuid(),
             agency_id=record.agency_id,
             client_id=client.id,
             kind="ai_debit",
-            amount_idr=-amount,
+            amount_idr=-amount_idr,
             tokens=(record.input_tokens or 0) + (record.output_tokens or 0),
             reference=reference,
             note=note,

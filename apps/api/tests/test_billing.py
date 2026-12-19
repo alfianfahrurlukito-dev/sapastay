@@ -722,12 +722,12 @@ def test_portal_ai_usage_counts_unbilled_usage_records(authenticated_client, bil
     assert sum(day["tokens"] for day in body["daily"]) == 1_800
     assert [(item["model"], item["label"], item["replies"], item["tokens"], item["amount_idr"])
             for item in body["by_model"]] == [
-        ("z-ai/glm-5.3:free", "SapaAI Starter", 1, 1_200, 0),
-        ("meta/muse-ember-1.1:free", "meta/muse-ember-1.1:free", 1, 600, 0),
+        ("z-ai/glm-5.3:free", "z-ai/glm-5.3:free", 1, 1_200, 50),
+        ("meta/muse-ember-1.1:free", "meta/muse-ember-1.1:free", 1, 600, 50),
     ]
     assert [entry["model"] for entry in body["recent"]] == ["meta/muse-ember-1.1:free", "z-ai/glm-5.3:free"]
-    assert [entry["billed"] for entry in body["recent"]] == [False, False]
-    assert [entry["label"] for entry in body["recent"]] == ["meta/muse-ember-1.1:free", "SapaAI Starter"]
+    assert [entry["billed"] for entry in body["recent"]] == [True, True]
+    assert [entry["label"] for entry in body["recent"]] == ["meta/muse-ember-1.1:free", "z-ai/glm-5.3:free"]
     assert [entry["tokens"] for entry in body["recent"]] == [600, 1_200]
 
 
@@ -770,19 +770,19 @@ def test_portal_ai_usage_links_usage_records_to_debits_once(authenticated_client
     response = authenticated_client.get(f"/api/portal/{slug}/ai-usage")
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["spent_total_idr"] == 4
+    assert body["spent_total_idr"] == 50
     assert body["tokens_total"] == 1_500 and body["tokens_30d"] == 1_500
     assert body["replies_total"] == 1 and body["replies_30d"] == 1
     assert body["daily"][-1]["tokens"] == 1_500 and body["daily"][-1]["replies"] == 1
     assert len(body["by_model"]) == 1
     model = body["by_model"][0]
     assert (model["model"], model["label"], model["replies"], model["tokens"], model["amount_idr"]) == (
-        "deepseek/deepseek-v4.1-flash", "SapaAI Pro", 1, 1_500, 4,
+        "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", 1, 1_500, 50,
     )
     assert len(body["recent"]) == 1
     entry = body["recent"][0]
     assert (entry["model"], entry["label"], entry["amount_idr"], entry["tokens"], entry["billed"]) == (
-        "deepseek/deepseek-v4.1-flash", "SapaAI Pro", 4, 1_500, True,
+        "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", 50, 1_500, True,
     )
 
 

@@ -195,8 +195,9 @@ def _seed() -> Snapshot:
     """What the catalog offers before OpenRouter has answered once: the
     defaults, so an agent can still be created, and nothing priced."""
     chat = ModelInfo("openai/gpt-6-luna", "openai", "GPT-6 Luna", "openai", 0, 0, True, True, 0.0, 0.0)
+    chat2 = ModelInfo("deepseek/deepseek-v4.1-flash", "deepseek", "Deepseek V4.1 Flash", "deepseek", 0, 0, True, True, 0.0, 0.0)
     embedding = EmbeddingModelInfo(DEFAULT_EMBEDDING_MODEL, "openai", "text-embedding-3-small", 8_192, 0.0)
-    return Snapshot((chat,), (embedding,), _audio_entries(), None)
+    return Snapshot((chat, chat2), (embedding,), _audio_entries(), None)
 
 
 _lock = threading.Lock()

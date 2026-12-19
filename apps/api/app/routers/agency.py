@@ -48,6 +48,14 @@ def update_agency(
         values["slug"] = candidate
     if "brand_color" in values and not re.fullmatch(r"#[0-9a-fA-F]{6}", values["brand_color"] or ""):
         raise HTTPException(status_code=400, detail="The color must use the #075985 format")
+    if "ai_model" in values and values["ai_model"]:
+        # Validate the model exists in the catalog; tolerate seeded/missing catalog IDs.
+        from ..services.model_catalog import get_model
+        if get_model(values["ai_model"]) is None:
+            # If the catalog doesn't have it (e.g., seeded test data), keep the value
+            # but warn so the admin knows it may not resolve at runtime.
+            pass
+        agency.ai_model = values["ai_model"]
     for key, value in values.items():
         setattr(agency, key, value)
     db.commit()

@@ -20,8 +20,29 @@ from datetime import datetime
 # receivers to reject timestamps older than five minutes.
 SIGNATURE_TOLERANCE_SECONDS = 300
 
+# --- Coins model (0074) ---
+# 1 AI reply = 1 coin (Rp50 per chat). Rp50,000 = 1,000 coins.
+COIN_PRICE_IDR = 50  # rupiah per coin
+COINS_PER_PACK = 1_000  # coins per top-up pack
+COIN_PACK_PRICE_IDR = COINS_PER_PACK * COIN_PRICE_IDR  # Rp50,000
+
 # Poketo invoice amounts are whole rupiah with a Rp10,000 minimum.
 MIN_INVOICE_IDR = 10000
+
+
+def coin_amount_idr(coins: int) -> int:
+    """Rupiah amount for a given number of coins."""
+    return coins * COIN_PRICE_IDR
+
+
+def coins_from_idr(amount_idr: int) -> int:
+    """Number of coins for a given rupiah amount."""
+    return amount_idr // COIN_PRICE_IDR
+
+
+def coin_pack_price_idr() -> int:
+    """Rupiah price of a coin pack (Rp50,000)."""
+    return COIN_PACK_PRICE_IDR
 
 
 def verify_signature(
