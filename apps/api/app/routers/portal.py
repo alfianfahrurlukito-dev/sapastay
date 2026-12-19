@@ -2642,6 +2642,7 @@ def portal_dashboard(
             preview=last.content[:140] if last else "",
             unread=unread,
             updated_at=conversation.updated_at,
+            status=conversation.status or "open",
         ))
 
     def metric(total: int, prev: int) -> PortalDashboardMetric:

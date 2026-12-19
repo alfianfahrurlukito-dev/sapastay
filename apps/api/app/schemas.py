@@ -1015,6 +1015,7 @@ class PortalDashboardRecent(BaseModel):
     preview: str = ""
     unread: bool = False
     updated_at: datetime | None = None
+    status: str = "open"
 
 
 class PortalDashboardChannel(BaseModel):

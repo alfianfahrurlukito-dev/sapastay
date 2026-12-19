@@ -53,7 +53,10 @@ def register(payload: RegisterRequest, response: Response, db: Session = Depends
     # There is no owner row to lock on first run. Serialize setup attempts on
     # the table, then check again after any earlier attempt commits or rolls
     # back. Ordinary reads remain available and the lock ends with the transaction.
-    db.execute(text("LOCK TABLE agencies IN EXCLUSIVE MODE"))
+    # Serialize concurrent registrations. Postgres supports LOCK TABLE;
+    # SQLite (used in tests) does not, so skip it there.
+    if db.bind.dialect.name == "postgresql":
+        db.execute(text("LOCK TABLE agencies IN EXCLUSIVE MODE"))
     if not _registration_open(db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
