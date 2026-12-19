@@ -114,7 +114,7 @@ export function ChannelsView({ slug }: { slug: string }) {
       <h2>{t("portal.settings.channels.title")}</h2>
       <p>{t("portal.settings.channels.copy")}</p>
     </div>
-    <div className="form-fields">
+    <div className="form-fields portal-form">
       {error && <Alert>{error}</Alert>}
       {!active && <section className="compact-channel-grid">
         {card("whatsapp_cloud", t("channels.whatsappCloud.title"), <MessageCircle size={20} />, "whatsapp", t("clients.detail.channelWhatsappAvailable", { name: client.name }), "whatsapp-cloud")}

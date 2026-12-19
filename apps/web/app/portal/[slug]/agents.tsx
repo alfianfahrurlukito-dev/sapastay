@@ -181,7 +181,7 @@ function AgentForm({ slug, initial, agentId, onBack, onSaved }: {
       <button type="button" className="text-link" onClick={onBack}>
         <ArrowLeft size={15} /> {t("portal.settings.agents.back")}
       </button>
-      <div className="agent-editor">
+      <div className="agent-editor portal-form">
         <form className="form-fields" onSubmit={save}>
           <label>
             {t("portal.settings.agents.name")}

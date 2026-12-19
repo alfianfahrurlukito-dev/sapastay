@@ -137,7 +137,7 @@ export function CannedRepliesView({ slug, canManage }: { slug: string; canManage
 
   return <section className="form-section">
     <div className="section-copy"><h2>{t("portal.canned.manageTitle")}</h2><p>{t("portal.canned.manageDescription")}</p></div>
-    <div className="form-fields">
+    <div className="form-fields portal-form">
       {editing ? (
         <form className="modal-form canned-editor" onSubmit={save}>
           <label>{t("portal.canned.form.shortcut")}

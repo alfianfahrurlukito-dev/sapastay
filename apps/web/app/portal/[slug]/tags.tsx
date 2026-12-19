@@ -48,7 +48,7 @@ export function TagsView({ base, canManage }: { base: string; canManage: boolean
 
   return <section className="form-section">
     <div className="section-copy"><h2>{t("portal.contacts.tags.manageTitle")}</h2><p>{t("portal.contacts.tags.manageIntro")}</p></div>
-    <div className="form-fields tag-manage">
+    <div className="form-fields tag-manage portal-form">
       {!tags.length && <p className="muted">{t("portal.contacts.tags.noTags")}</p>}
       {tags.map((tag) => deleting?.id === tag.id
         ? <div key={tag.id} className="tag-manage-confirm"><span>{t("portal.contacts.tags.deleteConfirm", { name: tag.name, count: tag.contact_count })}</span><span className="tag-manage-confirm-actions"><button type="button" className="button small" onClick={() => setDeleting(null)}>{t("portal.contacts.form.cancel")}</button><button type="button" className="button danger small" disabled={busy} onClick={() => remove(tag)}>{t("portal.contacts.tags.deleteAction")}</button></span></div>

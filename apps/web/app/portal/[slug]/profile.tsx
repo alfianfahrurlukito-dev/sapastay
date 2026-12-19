@@ -65,7 +65,7 @@ export function ProfileView({ slug, canManage }: {
         <h2>{t("portal.settings.profile.title")}</h2>
         <p>{t("portal.settings.profile.description")}</p>
       </div>
-      <div className="form-fields">
+      <div className="form-fields portal-form">
         <div className="form-grid">
           <div className="form-group">
             <label>{t("portal.settings.profile.name")}</label>
@@ -93,7 +93,7 @@ export function ProfileView({ slug, canManage }: {
               <option value="other">Other</option>
             </select>
           </div>
-          <div className="form-group">
+          <div className="form-group full-width">
             <label>{t("portal.settings.profile.address")}</label>
             <input
               type="text"
@@ -141,7 +141,17 @@ export function ProfileView({ slug, canManage }: {
               disabled={!canManage}
             />
           </div>
-          <div className="form-group room-category">
+          <div className="form-group">
+            <label>{t("portal.settings.profile.priceRange")}</label>
+            <input
+              type="text"
+              placeholder="e.g. 750.000 - 1.500.000 / night"
+              value={data.price_range}
+              onChange={(e) => setData({ ...data, price_range: e.target.value })}
+              disabled={!canManage}
+            />
+          </div>
+          <div className="form-group full-width room-category">
             <label title={t("portal.settings.profile.roomCategoryHint")}>{t("portal.settings.profile.roomCategory")}</label>
             <div className="model-chips">
               {ROOM_CATEGORIES.map((name) => (
@@ -159,16 +169,6 @@ export function ProfileView({ slug, canManage }: {
               placeholder="e.g. Standard, Deluxe, Suite"
               value={data.room_category}
               onChange={(e) => setData({ ...data, room_category: e.target.value })}
-              disabled={!canManage}
-            />
-          </div>
-          <div className="form-group">
-            <label>{t("portal.settings.profile.priceRange")}</label>
-            <input
-              type="text"
-              placeholder="e.g. 750.000 - 1.500.000 / night"
-              value={data.price_range}
-              onChange={(e) => setData({ ...data, price_range: e.target.value })}
               disabled={!canManage}
             />
           </div>
@@ -268,15 +268,17 @@ export function ProfileView({ slug, canManage }: {
           </div>
         </div>
         {error && <Alert>{error}</Alert>}
-        {saved && (
-          <p className="muted" style={{ color: "var(--accent, #16a34a)", display: "flex", alignItems: "center", gap: 6 }}>
-            <CheckCircle2 size={15} /> {t("portal.settings.profile.saved")}
-          </p>
-        )}
         {canManage && (
-          <button className="button primary" onClick={handleSave} disabled={saving}>
-            {saving ? t("portal.settings.profile.saving") : t("portal.settings.profile.save")}
-          </button>
+          <div className="form-actions">
+            {saved && (
+              <p className="form-saved">
+                <CheckCircle2 size={15} /> {t("portal.settings.profile.saved")}
+              </p>
+            )}
+            <button className="button primary" onClick={handleSave} disabled={saving}>
+              {saving ? t("portal.settings.profile.saving") : t("portal.settings.profile.save")}
+            </button>
+          </div>
         )}
       </div>
     </section>
