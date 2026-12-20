@@ -60,11 +60,13 @@ export const PROVIDERS = [
     keyPlaceholder: "sk-...",
     keyUrl: "https://tokenation.biz.id/dashboard",
     models: [
-      { id: "deepseek/deepseek-chat", label: "DeepSeek Chat", group: "fast", recommended: true },
-      { id: "deepseek/deepseek-reasoner", label: "DeepSeek Reasoner", group: "balanced" },
-      { id: "openai/gpt-4o-mini", label: "GPT-4o mini", group: "fast" },
-      { id: "openai/gpt-4o", label: "GPT-4o", group: "balanced" },
-      { id: "openai/gpt-5", label: "GPT-5", group: "capable" },
+      { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash", group: "fast", recommended: true },
+      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", group: "balanced" },
+      { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", group: "capable" },
+      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", group: "capable" },
+      { id: "glm-5.4", label: "GLM 5.4", group: "fast" },
+      { id: "muse-spark-1.3", label: "Muse Spark 1.3", group: "balanced" },
+      { id: "muse-ember-1.1", label: "Muse Ember 1.1", group: "capable" },
     ] as const satisfies readonly ModelOption[],
   },
 ] as const;
@@ -72,11 +74,6 @@ export const PROVIDERS = [
 export type ProviderId = (typeof PROVIDERS)[number]["id"];
 
 export const DEFAULT_PROVIDER: ProviderId = "openrouter";
-
-// Transcription models for the audio-recognition capability (OpenRouter's
-// audio endpoint).
-export const AUDIO_MODELS = ["openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe", "openai/gpt-transcribe"] as const;
-export const DEFAULT_AUDIO_MODEL = AUDIO_MODELS[0];
 
 // Embedding models for the knowledge base (mirrors the API catalog, used while
 // it loads). Vectors from different models are not comparable, so changing an
@@ -102,6 +99,7 @@ export const IMAGE_MODELS = [
   "anthropic/claude-sonnet-5", "anthropic/claude-opus-5", "anthropic/claude-fable-5", "anthropic/claude-haiku-4.5",
   "x-ai/grok-4.5", "meta-llama/llama-4-maverick",
   "openai/gpt-5",
+  "gemini-3.8-flash", "gpt-6.2-sol",
 ] as const;
 export const DEFAULT_IMAGE_MODEL = "openai/gpt-4.1";
 

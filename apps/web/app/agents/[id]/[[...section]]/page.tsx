@@ -26,7 +26,7 @@ import { VoiceTransfer } from "@/components/voice-transfer";
 import type { SectionHandle } from "@/lib/unsaved";
 import { AgentScheduleEditor, onDutyNow } from "@/components/agent-schedule";
 import { Combobox } from "@/components/combobox";
-import { DEFAULT_PROVIDER, DEFAULT_AUDIO_MODEL, DEFAULT_EMBEDDING_MODEL, DEFAULT_IMAGE_MODEL, modelsFor, modelOptionsFor, estimateTokens, modelContextWindow, AUDIO_MODELS, EMBEDDING_MODELS, IMAGE_MODELS } from "@/lib/providers";
+import { DEFAULT_PROVIDER, DEFAULT_EMBEDDING_MODEL, DEFAULT_IMAGE_MODEL, modelsFor, modelOptionsFor, estimateTokens, modelContextWindow, EMBEDDING_MODELS, IMAGE_MODELS } from "@/lib/providers";
 import { narrowModels, useAvailableModels } from "@/lib/use-available-models";
 import type { Agent, AgentTool, KnowledgeDocument, MediaAsset, QAPair, EmbeddingModelInfo, ScheduleSlot } from "@/types";
 
@@ -98,8 +98,6 @@ export default function AgentDetailPage() {
   const [imageEnabled, setImageEnabled] = useState(false);
   const [schedule, setSchedule] = useState<{ enabled: boolean; slots: ScheduleSlot[] }>({ enabled: false, slots: [] });
   const [imageModel, setImageModel] = useState<string>(DEFAULT_IMAGE_MODEL);
-  const [audioEnabled, setAudioEnabled] = useState(false);
-  const [audioModel, setAudioModel] = useState<string>(DEFAULT_AUDIO_MODEL);
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
   // The add-file form and the row being edited in the library.
@@ -138,7 +136,6 @@ export default function AgentDetailPage() {
     setTemperature(a.temperature); setMaxTokens(a.max_tokens); setMemoryLimit(a.memory_limit); setPhoneHandoverMinutes(a.phone_handover_minutes); setReplyDelayMin(a.reply_delay_min_seconds); setReplyDelayMax(a.reply_delay_max_seconds);
     setImageEnabled(a.image_enabled); setImageModel(a.image_model || DEFAULT_IMAGE_MODEL);
     setSchedule({ enabled: a.schedule_enabled, slots: a.schedule_slots });
-    setAudioEnabled(a.audio_enabled); setAudioModel(a.audio_model || DEFAULT_AUDIO_MODEL);
   };
 
   const contextWindow = modelContextWindow(model);
@@ -210,8 +207,8 @@ export default function AgentDetailPage() {
   const [touched, setTouched] = useState(false);
   const fieldsOf = (values: unknown[]) => JSON.stringify(values);
   const unsaved = Boolean(agent) && (touched || sectionDirty.capture || sectionDirty.routing || sectionDirty.followUps
-    || fieldsOf([name, provider, model, temperature, maxTokens, memoryLimit, phoneHandoverMinutes, replyDelayMin, replyDelayMax, imageEnabled, imageModel, audioEnabled, audioModel, schedule.enabled, schedule.slots])
-      !== fieldsOf([agent!.name, agent!.provider, agent!.model, agent!.temperature, agent!.max_tokens, agent!.memory_limit, agent!.phone_handover_minutes, agent!.reply_delay_min_seconds, agent!.reply_delay_max_seconds, agent!.image_enabled, agent!.image_model || DEFAULT_IMAGE_MODEL, agent!.audio_enabled, agent!.audio_model || DEFAULT_AUDIO_MODEL, agent!.schedule_enabled, agent!.schedule_slots]));
+    || fieldsOf([name, provider, model, temperature, maxTokens, memoryLimit, phoneHandoverMinutes, replyDelayMin, replyDelayMax, imageEnabled, imageModel, schedule.enabled, schedule.slots])
+      !== fieldsOf([agent!.name, agent!.provider, agent!.model, agent!.temperature, agent!.max_tokens, agent!.memory_limit, agent!.phone_handover_minutes, agent!.reply_delay_min_seconds, agent!.reply_delay_max_seconds, agent!.image_enabled, agent!.image_model || DEFAULT_IMAGE_MODEL, agent!.schedule_enabled, agent!.schedule_slots]));
   useEffect(() => {
     if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
@@ -224,7 +221,7 @@ export default function AgentDetailPage() {
   async function saveConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true);
     const form = new FormData(event.currentTarget);
-    const payload = { name, instructions: form.get("instructions"), personality: form.get("personality"), brief_summary: form.get("brief_summary"), brief_products: form.get("brief_products"), brief_audience: form.get("brief_audience"), brief_policies: form.get("brief_policies"), brief_dos: form.get("brief_dos"), brief_donts: form.get("brief_donts"), provider, model, prompt_language: lang, temperature, max_tokens: maxTokens, memory_limit: memoryLimit, phone_handover_minutes: phoneHandoverMinutes, reply_delay_min_seconds: replyDelayMin, reply_delay_max_seconds: replyDelayMax, image_enabled: imageEnabled, image_model: imageModel, audio_enabled: audioEnabled, audio_model: audioModel, schedule_enabled: schedule.enabled, schedule_slots: schedule.slots };
+    const payload = { name, instructions: form.get("instructions"), personality: form.get("personality"), brief_summary: form.get("brief_summary"), brief_products: form.get("brief_products"), brief_audience: form.get("brief_audience"), brief_policies: form.get("brief_policies"), brief_dos: form.get("brief_dos"), brief_donts: form.get("brief_donts"), provider, model, prompt_language: lang, temperature, max_tokens: maxTokens, memory_limit: memoryLimit, phone_handover_minutes: phoneHandoverMinutes,         reply_delay_min_seconds: replyDelayMin, reply_delay_max_seconds: replyDelayMax, image_enabled: imageEnabled, image_model: imageModel, schedule_enabled: schedule.enabled, schedule_slots: schedule.slots };
     let saved = true;
     try {
       adopt(await api<Agent>(`/agents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }));
@@ -401,10 +398,6 @@ export default function AgentDetailPage() {
         <div className="capability">
           <label className="capability-head"><input type="checkbox" checked={imageEnabled} onChange={(e) => setImageEnabled(e.target.checked)} /><ImageIcon size={17} /><span><strong>{t("agents.detail.imageLabel")}</strong><small>{t("agents.detail.imageHint")}</small></span></label>
           {imageEnabled && <label className="capability-model">{t("agents.detail.modelLabel")}<Combobox value={imageModel} onChange={setImageModel} options={narrowModels(IMAGE_MODELS, available?.image)} placeholder={DEFAULT_IMAGE_MODEL} allowCustom /></label>}
-        </div>
-        <div className="capability">
-          <label className="capability-head"><input type="checkbox" checked={audioEnabled} onChange={(e) => setAudioEnabled(e.target.checked)} /><AudioLines size={17} /><span><strong>{t("agents.detail.audioLabel")}</strong><small>{t("agents.detail.audioHint")}</small></span></label>
-          {audioEnabled && <label className="capability-model">{t("agents.detail.modelLabel")}<Combobox value={audioModel} onChange={setAudioModel} options={narrowModels(AUDIO_MODELS, available?.audio)} placeholder={DEFAULT_AUDIO_MODEL} allowCustom /></label>}
         </div>
         </details></>}
       </div></section>

@@ -62,7 +62,6 @@ export default function NewAgentPage() {
   const [replyDelayMax, setReplyDelayMax] = useState(9);
   // Multimodal understanding is on unless the user switches it off here.
   const [imageEnabled, setImageEnabled] = useState(true);
-  const [audioEnabled, setAudioEnabled] = useState(true);
   const [voice, setVoice] = useState<{ id: string; name: string }>({ id: "", name: "" });
   const [greeting, setGreeting] = useState("");
 
@@ -115,7 +114,7 @@ export default function NewAgentPage() {
         brief_summary: brief.summary, brief_products: brief.products, brief_audience: brief.audience, brief_policies: brief.policies, brief_dos: brief.dos, brief_donts: brief.donts,
         provider, model: model || "", prompt_language: lang,
         temperature, max_tokens: maxTokens, memory_limit: memoryLimit, phone_handover_minutes: phoneHandoverMinutes, reply_delay_min_seconds: replyDelayMin, reply_delay_max_seconds: replyDelayMax, is_active: true,
-        image_enabled: !voiceAgent && imageEnabled, audio_enabled: !voiceAgent && audioEnabled,
+        image_enabled: !voiceAgent && imageEnabled, audio_enabled: false,
         kind, voice_id: voiceAgent ? voice.id : "", voice_name: voiceAgent ? voice.name : "", greeting: voiceAgent ? greeting.trim() : "",
       }) });
       router.push(`/agents/${agent.id}`);
@@ -213,7 +212,6 @@ export default function NewAgentPage() {
         <div className="slider-field"><div className="slider-head"><span>{t("agents.detail.replyDelayMaxLabel")} <AiHint text={t("agents.detail.replyDelayMaxHint")} /></span><strong>{replyDelayMax}/60 s</strong></div><input type="range" min="0" max="60" step="1" value={replyDelayMax} onChange={(e) => { const v = Number(e.target.value); setReplyDelayMax(v); if (v < replyDelayMin) setReplyDelayMin(v); }} /></div>
         <div className="capabilities-intro"><strong>{t("agents.detail.capabilitiesHeading")}</strong><span className="field-help">{t("agents.detail.capabilitiesCopy")}</span></div>
         <div className="capability"><label className="capability-head"><input type="checkbox" checked={imageEnabled} onChange={(e) => setImageEnabled(e.target.checked)} /><ImageIcon size={17} /><span><strong>{t("agents.detail.imageLabel")}</strong><small>{t("agents.detail.imageHint")}</small></span></label></div>
-        <div className="capability"><label className="capability-head"><input type="checkbox" checked={audioEnabled} onChange={(e) => setAudioEnabled(e.target.checked)} /><AudioLines size={17} /><span><strong>{t("agents.detail.audioLabel")}</strong><small>{t("agents.detail.audioHint")}</small></span></label></div>
         </details>
       </div>}
 
