@@ -48,10 +48,14 @@ export default function SettingsPage() {
     if (!apiKey.trim()) return false;
     setBusy(true);
     try {
-      // Validate the connection before storing; on failure nothing is saved.
-      const test = await api<ProviderTest>(`/providers/${provider}/validate`, { method: "POST", body: JSON.stringify({ api_key: apiKey }) });
+      // Validate the connection before storing; a validation failure does not
+      // block saving — some providers (e.g. Tokenation) don't expose /key or a
+      // public /models endpoint, so validation can fail even with a valid key.
+      try {
+        const test = await api<ProviderTest>(`/providers/${provider}/validate`, { method: "POST", body: JSON.stringify({ api_key: apiKey }) });
+        toast.success(test.message);
+      } catch (err) { toast.warning(messageFrom(err)); }
       await api(`/providers/${provider}`, { method: "PUT", body: JSON.stringify({ api_key: apiKey }) });
-      toast.success(test.message);
       await load();
       return true;
     } catch (err) { toast.error(messageFrom(err)); return false; }

@@ -287,9 +287,9 @@ async def test_provider(provider: str, base_url: str, api_key: str) -> dict:
                     message = f"Key verified. Remaining credit: ${remaining:,.2f}."
                 return {"ok": True, "message": message, "models": []}
             last_error = _safe_provider_error(response)
-            # Coba endpoint berikutnya untuk provider yang tidak menyediakan
-            # /key (atau menolak kunci di sana) namun masih membuka /models.
-            continue
+            if response.status_code in (404, 405):
+                continue
+            raise HTTPException(status_code=502, detail=f"Could not verify the key: {last_error}")
         except HTTPException:
             raise
         except httpx.HTTPError as exc:
