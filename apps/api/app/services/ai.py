@@ -268,23 +268,30 @@ async def test_provider(provider: str, base_url: str, api_key: str) -> dict:
 
     ``GET {base_url}/key`` needs a valid key and describes it (OpenRouter's
     model list is public, so listing models would accept any string).
+    Providers that do not expose ``/key`` fall back to ``GET /models``.
     """
-    url = f"{base_url.rstrip('/')}/key"
-    try:
-        async with httpx.AsyncClient(timeout=25) as client:
-            response = await client.get(url, headers={"Authorization": f"Bearer {api_key}", **APP_HEADERS})
-        if response.status_code < 400:
-            try:
-                info = response.json().get("data") or {}
-            except (ValueError, AttributeError):
-                info = {}
-            remaining = info.get("limit_remaining")
-            message = "Key verified."
-            if isinstance(remaining, (int, float)):
-                message = f"Key verified. Remaining credit: ${remaining:,.2f}."
-            return {"ok": True, "message": message, "models": []}
-        raise HTTPException(status_code=502, detail=f"Could not verify the key: {_safe_provider_error(response)}")
-    except HTTPException:
-        raise
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="Could not connect to the provider") from exc
+    candidates = [f"{base_url.rstrip('/')}/key", f"{base_url.rstrip('/')}/models"]
+    last_error = ""
+    for url in candidates:
+        try:
+            async with httpx.AsyncClient(timeout=25) as client:
+                response = await client.get(url, headers={"Authorization": f"Bearer {api_key}", **APP_HEADERS})
+            if response.status_code < 400:
+                try:
+                    info = response.json().get("data") or {}
+                except (ValueError, AttributeError):
+                    info = {}
+                remaining = info.get("limit_remaining")
+                message = "Key verified."
+                if isinstance(remaining, (int, float)):
+                    message = f"Key verified. Remaining credit: ${remaining:,.2f}."
+                return {"ok": True, "message": message, "models": []}
+            last_error = _safe_provider_error(response)
+            if response.status_code in (404, 405):
+                continue
+            raise HTTPException(status_code=502, detail=f"Could not verify the key: {last_error}")
+        except HTTPException:
+            raise
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail="Could not connect to the provider") from exc
+    raise HTTPException(status_code=502, detail=f"Could not verify the key: {last_error or 'unknown error'}")

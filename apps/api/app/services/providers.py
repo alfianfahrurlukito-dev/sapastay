@@ -30,6 +30,7 @@ CredentialSource = Literal["agency", "deployment", "none"]
 
 PROVIDERS: dict[str, dict[str, str]] = {
     "openrouter": {"label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1"},
+    "tokenation": {"label": "Tokenation", "base_url": "https://tokenation.biz.id/v1"},
 }
 SUPPORTED = tuple(PROVIDERS)
 DEFAULT_PROVIDER = "openrouter"

@@ -54,6 +54,19 @@ export const PROVIDERS = [
       { id: "x-ai/grok-4.5", label: "Grok 4.5", group: "capable" },
     ] as const satisfies readonly ModelOption[],
   },
+  {
+    id: "tokenation",
+    label: "Tokenation",
+    keyPlaceholder: "sk-...",
+    keyUrl: "https://tokenation.biz.id/dashboard",
+    models: [
+      { id: "deepseek/deepseek-chat", label: "DeepSeek Chat", group: "fast", recommended: true },
+      { id: "deepseek/deepseek-reasoner", label: "DeepSeek Reasoner", group: "balanced" },
+      { id: "openai/gpt-4o-mini", label: "GPT-4o mini", group: "fast" },
+      { id: "openai/gpt-4o", label: "GPT-4o", group: "balanced" },
+      { id: "openai/gpt-5", label: "GPT-5", group: "capable" },
+    ] as const satisfies readonly ModelOption[],
+  },
 ] as const;
 
 export type ProviderId = (typeof PROVIDERS)[number]["id"];
