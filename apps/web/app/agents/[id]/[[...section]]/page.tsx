@@ -26,7 +26,7 @@ import { VoiceTransfer } from "@/components/voice-transfer";
 import type { SectionHandle } from "@/lib/unsaved";
 import { AgentScheduleEditor, onDutyNow } from "@/components/agent-schedule";
 import { Combobox } from "@/components/combobox";
-import { DEFAULT_PROVIDER, DEFAULT_EMBEDDING_MODEL, DEFAULT_IMAGE_MODEL, defaultModelFor, modelsFor, modelOptionsFor, providerLabel, estimateTokens, modelContextWindow, EMBEDDING_MODELS, IMAGE_MODELS } from "@/lib/providers";
+import { DEFAULT_PROVIDER, DEFAULT_EMBEDDING_MODEL, DEFAULT_IMAGE_MODEL, PROVIDERS, defaultModelFor, modelsFor, modelOptionsFor, providerLabel, estimateTokens, modelContextWindow, EMBEDDING_MODELS, IMAGE_MODELS } from "@/lib/providers";
 import { narrowModels, useAvailableModels } from "@/lib/use-available-models";
 import type { Agent, AgentTool, KnowledgeDocument, MediaAsset, QAPair, EmbeddingModelInfo, ScheduleSlot } from "@/types";
 
