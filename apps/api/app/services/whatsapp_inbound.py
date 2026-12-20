@@ -112,7 +112,7 @@ async def resolve_inbound_content(
     enabled = (inbound.media_kind == "image" and agent.image_enabled) or (
         inbound.media_kind == "audio" and agent.audio_enabled
     )
-    credentials = resolve_provider_credentials(db, agent.agency_id, DEFAULT_PROVIDER)
+    credentials = resolve_agent_credentials(db, agent)
     if not enabled or not credentials:
         return text, text or _media_placeholder(inbound.media_kind)
     try:
@@ -125,13 +125,13 @@ async def resolve_inbound_content(
                 + (f" El cliente escribió: {text}" if text else "")
             )
             described = await describe_image(base_url, api_key, model, data, inbound.media_mime or "image/jpeg", instruction)
-            record = record_usage(db, agent.agency_id, agent.id, DEFAULT_PROVIDER, model, described, conversation=conversation, message=message)
+            record = record_usage(db, agent.agency_id, agent.id, agent.provider, model, described, conversation=conversation, message=message)
             schedule_generation_reconcile(record, described, base_url, api_key)
             return text, (f"{text}\n\n" if text else "") + f"[Imagen recibida] {described.text}"
         model = agent.audio_model.strip() or DEFAULT_AUDIO_MODEL
         mime = inbound.media_mime or "audio/ogg"
         transcribed = await transcribe_audio(base_url, api_key, model, data, audio_filename(mime), mime)
-        record = record_usage(db, agent.agency_id, agent.id, DEFAULT_PROVIDER, model, transcribed, conversation=conversation, message=message)
+        record = record_usage(db, agent.agency_id, agent.id, agent.provider, model, transcribed, conversation=conversation, message=message)
         schedule_generation_reconcile(record, transcribed, base_url, api_key)
         return text, (f"{text}\n\n" if text else "") + (transcribed.text or _media_placeholder("audio"))
     except (HTTPException, ValueError):

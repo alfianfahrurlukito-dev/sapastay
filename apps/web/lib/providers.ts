@@ -101,6 +101,7 @@ export const IMAGE_MODELS = [
   "google/gemini-3.8-flash", "google/gemini-3.7-flash", "google/gemini-3.6-flash", "google/gemini-3.5-flash", "google/gemini-3.5-flash-lite", "google/gemini-3.1-flash-lite",
   "anthropic/claude-sonnet-5", "anthropic/claude-opus-5", "anthropic/claude-fable-5", "anthropic/claude-haiku-4.5",
   "x-ai/grok-4.5", "meta-llama/llama-4-maverick",
+  "openai/gpt-5",
 ] as const;
 export const DEFAULT_IMAGE_MODEL = "openai/gpt-4.1";
 
