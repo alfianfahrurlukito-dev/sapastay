@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, AudioLines, Check, ChevronLeft, ChevronRight, ImageIcon, LoaderCircle, PencilLine, Phone, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, ImageIcon, LoaderCircle, PencilLine, Phone, Sparkles } from "lucide-react";
 import { Alert } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { api, messageFrom } from "@/lib/api";
