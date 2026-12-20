@@ -54,7 +54,7 @@ export default function SettingsPage() {
       try {
         const test = await api<ProviderTest>(`/providers/${provider}/validate`, { method: "POST", body: JSON.stringify({ api_key: apiKey }) });
         toast.success(test.message);
-      } catch (err) { toast.warning(messageFrom(err)); }
+      } catch (err) {}
       await api(`/providers/${provider}`, { method: "PUT", body: JSON.stringify({ api_key: apiKey }) });
       await load();
       return true;
