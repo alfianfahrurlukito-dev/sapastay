@@ -133,8 +133,8 @@ def test_usage_hooks_see_every_record_and_cannot_fail_the_reply(authenticated_cl
                                         Completion(text="", input_tokens=7, output_tokens=3))
             assert record is not None
             assert seen == [(record.id, 7, None, None)]
-            assert usage.record_usage(db, agency_id, None, "openrouter", "m", Completion(text="", input_tokens=0, output_tokens=0)) is None
-            assert len(seen) == 1, "no record, no hook"
+            assert usage.record_usage(db, agency_id, None, "openrouter", "m", Completion(text="", input_tokens=0, output_tokens=0)) is not None
+            assert len(seen) == 2, "reply record always created, hook runs"
     finally:
         usage._usage_hooks[:] = [h for h in usage._usage_hooks if h not in (note, broken)]
 

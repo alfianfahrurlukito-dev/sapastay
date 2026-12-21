@@ -47,9 +47,11 @@ def record_usage(
     ``conversation`` and ``message`` are the reply's context when the caller
     has them: a pending ``Message`` gets its id here so the link holds once
     the session flushes. The caller owns the commit. Returns the pending
-    record (with its id), or None when there was nothing to record.
+    record (with its id), or None when there was nothing to record. Replies
+    (``purpose == "reply"``) always get a record so the coins model can charge
+    its fixed per-reply fee even when the provider reports no tokens or cost.
     """
-    if completion.input_tokens <= 0 and completion.output_tokens <= 0 and not completion.cost_usd:
+    if purpose != "reply" and completion.input_tokens <= 0 and completion.output_tokens <= 0 and not completion.cost_usd:
         return None
     if message is not None and message.id is None:
         message.id = new_uuid()
