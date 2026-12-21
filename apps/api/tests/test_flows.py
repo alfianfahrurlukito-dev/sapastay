@@ -396,7 +396,7 @@ def test_usage_recorded_and_reported(authenticated_client: TestClient, monkeypat
     metrics = client.get("/api/dashboard/metrics").json()
     assert metrics["tokens_in"] >= 12
     assert metrics["tokens_out"] >= 8
-    assert any(item["model"] == "gpt-4.1-mini" for item in metrics["usage_by_model"])
+    assert any(item["model"] == "deepseek/deepseek-v4.1-flash" for item in metrics["usage_by_model"])
 
 
 def test_dashboard_metrics(authenticated_client: TestClient):

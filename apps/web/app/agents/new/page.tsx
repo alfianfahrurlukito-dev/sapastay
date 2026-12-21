@@ -8,9 +8,7 @@ import { Alert } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { api, messageFrom } from "@/lib/api";
 import { useLanguage, type I18nKey } from "@/lib/i18n";
-import { DEFAULT_PROVIDER, modelsFor, modelOptionsFor, defaultModelFor, estimateTokens } from "@/lib/providers";
-import { narrowModels, useAvailableModels } from "@/lib/use-available-models";
-import { Combobox } from "@/components/combobox";
+import { DEFAULT_PROVIDER, estimateTokens } from "@/lib/providers";
 import { agentTemplates, localize } from "@/lib/agent-templates";
 import { VoiceModelPicker } from "@/components/voice-model-picker";
 import { VoicePicker } from "@/components/voice-picker";
@@ -34,7 +32,6 @@ const VOICE_MODEL = "eleven_realtime_v1_mini";
 
 export default function NewAgentPage() {
   const { t, lang } = useLanguage();
-  const available = useAvailableModels();
   const toast = useToast();
   const router = useRouter();
   // Read from the address (?kind=voice) before anything renders.
@@ -53,7 +50,7 @@ export default function NewAgentPage() {
   const [personality, setPersonality] = useState("");
   const [brief, setBrief] = useState({ summary: "", products: "", audience: "", policies: "", dos: "", donts: "" });
   const provider = DEFAULT_PROVIDER;
-  const [model, setModel] = useState(defaultModelFor(provider));
+  const [model, setModel] = useState("");
   const [temperature, setTemperature] = useState(0.7);
   const [maxTokens, setMaxTokens] = useState(2048);
   const [memoryLimit, setMemoryLimit] = useState(30);
@@ -128,7 +125,6 @@ export default function NewAgentPage() {
     </div>;
   }
 
-  const modelPicker = (() => { const allowed = narrowModels(modelsFor(provider), available?.chat?.[provider]); const catalog = modelOptionsFor(provider); const known = catalog.filter((item) => allowed.includes(item.id)); const ordered = [...known.filter((item) => item.recommended), ...known.filter((item) => !item.recommended)].map((item) => item.id); const options = [...ordered, ...allowed.filter((id) => !ordered.includes(id))]; const labels = Object.fromEntries(known.map((item) => [item.id, item.label])); const tierOf = (g: string) => g === "fast" ? t("agents.wizard.modelGroupFast") : g === "balanced" ? t("agents.wizard.modelGroupBalanced") : t("agents.wizard.modelGroupCapable"); const tags = Object.fromEntries(known.map((item) => [item.id, item.recommended ? t("agents.wizard.modelBadgeRecommended") : tierOf(item.group)])); return <Combobox value={model} onChange={setModel} options={options} labels={labels} tags={tags} placeholder={t("agents.new.modelPlaceholder")} allowCustom />; })();
   const sampling = <>
     <div className="slider-field"><div className="slider-head"><span>{t("agents.detail.temperatureLabel")}</span><strong>{temperature.toFixed(1)}/2</strong></div><input type="range" min="0" max="2" step="0.1" value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} /><span className="field-help">{t("agents.detail.temperatureHint")}</span></div>
     <div className="slider-field"><div className="slider-head"><span>{t("agents.detail.maxTokensLabel")}</span><strong>{maxTokens}/8192</strong></div><input type="range" min="256" max="8192" step="256" value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} /><span className="field-help">{t("agents.detail.maxTokensHint")}</span></div>
@@ -203,7 +199,7 @@ export default function NewAgentPage() {
 
       {current === "model" && <div className="wizard-fields">
         <div className="wizard-copy"><h2>{t("agents.wizard.modelTitle")}</h2><p>{t("agents.wizard.modelSubtitle")}</p></div>
-        <label>{t("agents.new.modelLabel")}{modelPicker}</label>
+        <Alert type="info">{t("agents.wizard.globalModelNote")}<Link href="/settings">{t("agents.detail.settingsLink")}</Link>.</Alert>
         <details className="advanced-options wizard-advanced"><summary>{t("agents.detail.advancedHeading")}</summary><p className="field-help">{t("agents.detail.advancedCopy")}</p>
         {sampling}
         <label>{t("agents.detail.phoneHandoverLabel")}<input type="number" min="1" max="1440" required value={phoneHandoverMinutes} onChange={(e) => setPhoneHandoverMinutes(Number(e.target.value))} /><span className="field-help">{t("agents.detail.phoneHandoverHint")}</span></label>
@@ -224,7 +220,6 @@ export default function NewAgentPage() {
             ? <><div><dt>{t("phone.agent.stepVoice")}</dt><dd>{voice.name}</dd></div><div><dt>{t("phone.agent.reviewGreeting")}</dt><dd>{greeting.trim()}</dd></div></>
             : <div><dt>{t("agents.wizard.reviewTemplate")}</dt><dd>{templateId ? localize(agentTemplates.find((x) => x.id === templateId)!.name, lang) : t("agents.wizard.blankName")}</dd></div>}
           <div><dt>{t("agents.detail.briefSummaryLabel")}</dt><dd>{brief.summary.trim() || <span className="muted">{t("agents.wizard.reviewEmpty")}</span>}</dd></div>
-          {kind === "chat" && <div><dt>{t("agents.new.modelLabel")}</dt><dd>{modelOptionsFor(provider).find((item) => item.id === model)?.label || model}</dd></div>}
           <div><dt>{t("agents.wizard.reviewPrompt")}</dt><dd><span className="token-pill"><Sparkles size={13} /> {t("agents.wizard.tokens", { count: promptTokens.toLocaleString(lang) })}</span></dd></div>
         </dl>
         {kind === "voice" && <>

@@ -51,6 +51,7 @@ def fixed_model_catalog():
         catalog.ModelInfo("openai/gpt-5.6-sol", "openai", "GPT-5.6 Sol", "openai", 1_050_000, 128_000, True, True, 0.001, 0.004),
         catalog.ModelInfo("openai/gpt-4.1", "openai", "GPT-4.1", "openai", 1_047_576, 32_768, True, True, 0.002, 0.008),
         catalog.ModelInfo("deepseek/deepseek-v4-flash", "deepseek", "DeepSeek V4 Flash", "deepseek", 128_000, 8_192, True, False, 0.0001, 0.0002),
+        catalog.ModelInfo("deepseek/deepseek-v4.1-flash", "deepseek", "DeepSeek V4.1 Flash", "deepseek", 128_000, 8_192, True, False, 0.0001, 0.0002),
         catalog.ModelInfo("anthropic/claude-sonnet-5", "anthropic", "Claude Sonnet 5", "anthropic", 1_000_000, 64_000, True, True, 0.003, 0.015),
     ]
     embeddings = [

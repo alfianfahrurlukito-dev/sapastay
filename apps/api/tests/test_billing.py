@@ -403,20 +403,33 @@ def _usage_record(agency_id, cost_usd=0.01):
 def test_debit_spends_ai_credit_before_wallet(billing_on):
     future = now_utc() + timedelta(days=10)
     client_id, agency_id = _seed_client(
-        tier="essential", wallet_balance_idr=1_000, ai_credit_balance_idr=100, ai_credit_expires_at=future
+        tier="essential", wallet_balance_idr=1_000, ai_credit_balance_idr=30, ai_credit_expires_at=future
     )
     with TestingSession() as db:
         record = _usage_record(agency_id)
         billing.debit_usage(db, record, None, conversation=SimpleNamespace(client_id=client_id))
         db.commit()
         client = db.get(Client, client_id)
-        # Rp208 debit: Rp100 from the credit bucket, Rp108 from the wallet.
+        # Fixed 1 coin (Rp50) per reply: Rp30 from the credit bucket, Rp20 from the wallet.
         assert client.ai_credit_balance_idr == 0
-        assert client.wallet_balance_idr == 892
+        assert client.wallet_balance_idr == 980
         entries = _ledger(db, client_id)
         assert [e.kind for e in entries] == ["ai_debit"]
-        assert entries[0].amount_idr == -208
-        assert "AI credit Rp100" in entries[0].note
+        assert entries[0].amount_idr == -50
+        assert entries[0].note == "AI reply (1 coin); AI credit Rp30, wallet Rp20"
+        assert "deepseek" not in entries[0].note and "openrouter" not in entries[0].note
+
+
+def test_debit_charges_one_coin_per_reply_regardless_of_provider_cost(billing_on):
+    client_id, agency_id = _seed_client(tier="essential", wallet_balance_idr=1_000, ai_credit_balance_idr=0)
+    with TestingSession() as db:
+        record = _usage_record(agency_id, cost_usd=9.99)
+        billing.debit_usage(db, record, None, conversation=SimpleNamespace(client_id=client_id))
+        db.commit()
+        client = db.get(Client, client_id)
+        assert client.wallet_balance_idr == 950
+        entries = _ledger(db, client_id)
+        assert [e.amount_idr for e in entries] == [-50]
 
 
 def test_debit_discards_expired_credit(billing_on):
@@ -434,7 +447,21 @@ def test_debit_discards_expired_credit(billing_on):
         client = db.get(Client, client_id)
         assert client.ai_credit_balance_idr == 0
         assert client.ai_credit_expires_at is None
-        assert client.wallet_balance_idr == 792
+        assert client.wallet_balance_idr == 950
+
+
+def test_debit_skips_non_reply_purposes(billing_on):
+    client_id, agency_id = _seed_client(tier="essential", wallet_balance_idr=1_000, ai_credit_balance_idr=500)
+    with TestingSession() as db:
+        for purpose in ("summary", "call", "closing_task", "media"):
+            record = _usage_record(agency_id)
+            record.purpose = purpose
+            billing.debit_usage(db, record, None, conversation=SimpleNamespace(client_id=client_id))
+        db.commit()
+        client = db.get(Client, client_id)
+        assert client.wallet_balance_idr == 1_000
+        assert client.ai_credit_balance_idr == 500
+        assert _ledger(db, client_id) == []
 
 
 def test_debit_is_skipped_when_billing_is_disabled(monkeypatch):
@@ -596,13 +623,58 @@ def test_portal_billing_admin_can_view_and_agent_cannot(authenticated_client, bi
     response = authenticated_client.get(f"/api/portal/{slug}/billing")
     assert response.status_code == 200
     body = response.json()
-    settings = get_settings()
     assert body["billing_configured"] is True
-    assert body["plans"]["essential"]["price_idr"] == settings.billing_essential_price_idr
-    assert body["plans"]["complete"]["price_idr"] == settings.billing_subscription_price_idr
-    assert body["plans"]["pms_setup"]["paid"] is False
-    assert body["plans"]["topup_min_idr"] == 10_000
+    assert body["wallet_balance_idr"] == 0 and body["wallet_coins"] == 0
+    assert body["ai_credit_balance_idr"] == 0 and body["ai_credit_coins"] == 0
+    assert body["total_balance_idr"] == 0 and body["total_coins"] == 0
+    assert body["coins"] == {
+        "price_idr": 50,
+        "per_pack": 1_000,
+        "pack_price_idr": 50_000,
+        "min_topup_idr": 10_000,
+        "min_topup_coins": 200,
+    }
+    assert "plans" not in body
     assert body["recent_entries"] == []
+
+
+def test_portal_billing_hides_legacy_models_and_old_plans(authenticated_client, billing_on):
+    customer = _portal_billing_setup(authenticated_client)
+    slug = customer["portal_slug"]
+    with TestingSession() as db:
+        hotel = db.get(Client, uuid.UUID(customer["id"]))
+        db.add_all([
+            LedgerEntry(
+                id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="ai_debit",
+                amount_idr=-50, tokens=120, reference=f"usage:{new_uuid()}",
+                note="openrouter/openai/gpt-6-luna [SapaAI Max]; AI credit Rp0, wallet Rp50",
+            ),
+            LedgerEntry(
+                id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="subscription",
+                amount_idr=299_000, tokens=0, reference=f"manual:{new_uuid()}",
+                note="Manual subscription; complete plan x1mo: platform Rp199,000, AI credit Rp100,000",
+            ),
+            LedgerEntry(
+                id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="topup",
+                amount_idr=50_000, tokens=0, reference=f"poketo:{new_uuid()}",
+                note="Poketo invoice inv-1234",
+            ),
+        ])
+        db.commit()
+
+    authenticated_client.post(
+        f"/api/portal/{slug}/login",
+        json={"email": "ana@portal-billing.example.com", "password": "secure-portal"},
+    )
+    response = authenticated_client.get(f"/api/portal/{slug}/billing")
+    assert response.status_code == 200
+    body = response.json()
+    assert "plans" not in body and "billing_tier" not in body and "pms_setup_paid_at" not in body
+    notes = [entry["note"] for entry in body["recent_entries"]]
+    assert sorted(notes) == ["AI reply", "Coin top-up", "Coin top-up"]
+    for leaked in ("gpt", "SapaAI", "openrouter", "plan", "Max"):
+        assert leaked not in response.text
+    assert sorted(entry["coins"] for entry in body["recent_entries"]) == [1, 1000, 5980]
 
 
 def test_portal_ai_usage_shows_balance_and_spend(authenticated_client, billing_on):
@@ -640,18 +712,30 @@ def test_portal_ai_usage_shows_balance_and_spend(authenticated_client, billing_o
     assert response.status_code == 200
     body = response.json()
     assert body["ai_credit_balance_idr"] == 80_000
+    assert body["ai_credit_coins"] == 1_600
     assert body["wallet_balance_idr"] == 20_000
+    assert body["wallet_coins"] == 400
     assert body["total_balance_idr"] == 100_000
+    assert body["total_coins"] == 2_000
+    assert body["coin_price_idr"] == 50
     assert body["spent_total_idr"] == 20_000
+    assert body["coins_spent_total"] == 400
     assert body["tokens_total"] == 650
     assert body["spent_30d_idr"] == 20_000
+    assert body["coins_spent_30d"] == 400
     assert len(body["daily"]) == 30
     assert sum(day["amount_idr"] for day in body["daily"]) == 20_000
+    assert sum(day["coins"] for day in body["daily"]) == 400
     assert [entry["amount_idr"] for entry in body["recent"]] == [8_000, 12_000]
+    assert [entry["coins"] for entry in body["recent"]] == [160, 240]
     assert body["recent"][0]["tokens"] == 250
+    assert "by_model" not in body
+    for entry in body["recent"]:
+        assert {"model", "label", "billed"}.isdisjoint(entry)
+    assert "gpt-6-luna" not in response.text and "openai/" not in response.text
 
 
-def test_portal_ai_usage_counts_unbilled_usage_records(authenticated_client, billing_on):
+def test_portal_ai_usage_counts_free_usage_records_without_model_details(authenticated_client, billing_on):
     customer = _portal_billing_setup(authenticated_client)
     slug = customer["portal_slug"]
     now = now_utc().replace(hour=12, minute=0, second=0, microsecond=0)
@@ -680,8 +764,8 @@ def test_portal_ai_usage_counts_unbilled_usage_records(authenticated_client, bil
         )
         db.add(other_agent)
         db.flush()
-        # Free/unbilled replies belong to the hotel even though no ai_debit
-        # ledger row was written for them. Another hotel's usage stays out.
+        # Usage records without a debit still count for the hotel; another
+        # hotel's usage stays out. No model details reach the portal.
         db.add_all([
             UsageRecord(
                 id=new_uuid(), agency_id=hotel.agency_id, agent_id=agent.id,
@@ -710,8 +794,8 @@ def test_portal_ai_usage_counts_unbilled_usage_records(authenticated_client, bil
     response = authenticated_client.get(f"/api/portal/{slug}/ai-usage")
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["spent_total_idr"] == 0
-    assert body["spent_30d_idr"] == 0
+    assert body["spent_total_idr"] == 0 and body["coins_spent_total"] == 0
+    assert body["spent_30d_idr"] == 0 and body["coins_spent_30d"] == 0
     assert body["replies_total"] == 2 and body["replies_30d"] == 2
     assert body["tokens_total"] == 1_800 and body["tokens_30d"] == 1_800
     assert body["input_tokens_total"] == 1_400 and body["output_tokens_total"] == 400
@@ -719,16 +803,16 @@ def test_portal_ai_usage_counts_unbilled_usage_records(authenticated_client, bil
     assert body["avg_daily_spend_30d_idr"] == 0
     assert body["projected_days_left"] is None
     assert body["daily"][-1]["replies"] == 2 and body["daily"][-1]["tokens"] == 1_800
+    assert body["daily"][-1]["coins"] == 0
     assert sum(day["tokens"] for day in body["daily"]) == 1_800
-    assert [(item["model"], item["label"], item["replies"], item["tokens"], item["amount_idr"])
-            for item in body["by_model"]] == [
-        ("z-ai/glm-5.3:free", "z-ai/glm-5.3:free", 1, 1_200, 50),
-        ("meta/muse-ember-1.1:free", "meta/muse-ember-1.1:free", 1, 600, 50),
+    assert "by_model" not in body
+    assert [(entry["amount_idr"], entry["coins"], entry["tokens"]) for entry in body["recent"]] == [
+        (0, 0, 600), (0, 0, 1_200),
     ]
-    assert [entry["model"] for entry in body["recent"]] == ["meta/muse-ember-1.1:free", "z-ai/glm-5.3:free"]
-    assert [entry["billed"] for entry in body["recent"]] == [True, True]
-    assert [entry["label"] for entry in body["recent"]] == ["meta/muse-ember-1.1:free", "z-ai/glm-5.3:free"]
-    assert [entry["tokens"] for entry in body["recent"]] == [600, 1_200]
+    for entry in body["recent"]:
+        assert {"model", "label", "billed"}.isdisjoint(entry)
+    for leaked in ("z-ai/glm-5.3:free", "meta/muse-ember-1.1:free", "other/model", "by_model", "billed", "SapaAI"):
+        assert leaked not in response.text
 
 
 def test_portal_ai_usage_links_usage_records_to_debits_once(authenticated_client, billing_on):
@@ -758,8 +842,8 @@ def test_portal_ai_usage_links_usage_records_to_debits_once(authenticated_client
         db.add(usage)
         db.add(LedgerEntry(
             id=new_uuid(), agency_id=hotel.agency_id, client_id=hotel.id, kind="ai_debit",
-            amount_idr=-4, tokens=1_500, reference=f"usage:{usage.id}", created_at=now,
-            note="openrouter/deepseek/deepseek-v4.1-flash [SapaAI Pro]; AI credit Rp4, wallet Rp0",
+            amount_idr=-50, tokens=1_500, reference=f"usage:{usage.id}", created_at=now,
+            note="openrouter/deepseek/deepseek-v4.1-flash [SapaAI Pro]; AI credit Rp4, wallet Rp46",
         ))
         db.commit()
 
@@ -770,20 +854,19 @@ def test_portal_ai_usage_links_usage_records_to_debits_once(authenticated_client
     response = authenticated_client.get(f"/api/portal/{slug}/ai-usage")
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["spent_total_idr"] == 50
+    assert body["spent_total_idr"] == 50 and body["coins_spent_total"] == 1
+    assert body["spent_30d_idr"] == 50 and body["coins_spent_30d"] == 1
     assert body["tokens_total"] == 1_500 and body["tokens_30d"] == 1_500
     assert body["replies_total"] == 1 and body["replies_30d"] == 1
     assert body["daily"][-1]["tokens"] == 1_500 and body["daily"][-1]["replies"] == 1
-    assert len(body["by_model"]) == 1
-    model = body["by_model"][0]
-    assert (model["model"], model["label"], model["replies"], model["tokens"], model["amount_idr"]) == (
-        "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", 1, 1_500, 50,
-    )
+    assert body["daily"][-1]["coins"] == 1 and body["daily"][-1]["amount_idr"] == 50
+    assert "by_model" not in body
     assert len(body["recent"]) == 1
     entry = body["recent"][0]
-    assert (entry["model"], entry["label"], entry["amount_idr"], entry["tokens"], entry["billed"]) == (
-        "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", 50, 1_500, True,
-    )
+    assert (entry["amount_idr"], entry["coins"], entry["tokens"]) == (50, 1, 1_500)
+    assert {"model", "label", "billed"}.isdisjoint(entry)
+    for leaked in ("deepseek", "openrouter", "SapaAI", "billed", "by_model"):
+        assert leaked not in response.text
 
 
 def test_create_invoice_unwraps_the_poketo_envelope(billing_on, monkeypatch):
@@ -823,8 +906,8 @@ def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authent
     slug = customer["portal_slug"]
     calls = {}
 
-    def fake_create_invoice(db, *, client, kind, amount_idr, tier=None, **kwargs):
-        calls.update(client_id=client.id, kind=kind, amount_idr=amount_idr, tier=tier)
+    def fake_create_invoice(db, *, client, kind, amount_idr, tier=None, months=1, **kwargs):
+        calls.update(client_id=client.id, kind=kind, amount_idr=amount_idr, tier=tier, months=months)
         return {"redirect_url": "https://pay.example.test/x", "order_id": "ol-portal-test"}
 
     monkeypatch.setattr("app.routers.portal.create_invoice", fake_create_invoice)
@@ -843,19 +926,34 @@ def test_portal_create_invoice_requires_admin_and_uses_the_portal_client(authent
         f"/api/portal/{slug}/login",
         json={"email": "ana@portal-billing.example.com", "password": "secure-portal"},
     )
+    too_small = authenticated_client.post(
+        f"/api/portal/{slug}/billing/invoices", json={"kind": "topup", "amount_idr": 5_000}
+    )
+    assert too_small.status_code == 422
+    assert calls == {}
+
     response = authenticated_client.post(
         f"/api/portal/{slug}/billing/invoices",
-        json={"kind": "subscription", "tier": "essential"},
+        json={"kind": "topup", "amount_idr": 50_000},
     )
     assert response.status_code == 200
     body = response.json()
     assert body["payment_url"] == "https://pay.example.test/x"
     assert body["order_id"] == "ol-portal-test"
+    assert body["amount_idr"] == 50_000 and body["coins"] == 1_000 and body["kind"] == "topup"
     # `client.id` is a UUID; the response id came back as a string.
     assert str(calls["client_id"]) == customer["id"]
-    assert calls["kind"] == "subscription"
-    assert calls["tier"] == "essential"
-    assert calls["amount_idr"] == get_settings().billing_essential_price_idr
+    assert calls["kind"] == "topup"
+    assert calls["amount_idr"] == 50_000
+    assert calls["tier"] is None and calls["months"] == 1
+
+    # The portal no longer sells subscription plans.
+    legacy = authenticated_client.post(
+        f"/api/portal/{slug}/billing/invoices",
+        json={"kind": "subscription", "tier": "essential"},
+    )
+    assert legacy.status_code == 422
+    assert calls["amount_idr"] == 50_000
 
 
 # --- Manual subscription recorded by an agency admin ---

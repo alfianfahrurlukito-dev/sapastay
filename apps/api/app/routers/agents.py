@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..config import get_settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import Agent, AgentCaptureField, AgentMediaAsset, AgentQA, AgentTool, Client, EscalationRule, KnowledgeChunk, KnowledgeDocument, PortalUser, Team, User, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
+from ..models import DEFAULT_AGENCY_AI_MODEL, Agency, Agent, AgentCaptureField, AgentMediaAsset, AgentQA, AgentTool, Client, EscalationRule, KnowledgeChunk, KnowledgeDocument, PortalUser, Team, User, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
 from ..schemas import (
     AgentCreate, AgentOut, AgentPromptOut, AgentUpdate, CaptureConfigIn, CaptureConfigOut, CaptureFieldOut, ContactFieldOut,
     DocumentOut, EscalationConfigIn, EscalationConfigOut, FollowUpConfigIn, FollowUpConfigOut, FollowUpToolOut, MediaAssetOut,
@@ -80,6 +80,13 @@ def _check_voice_model(model: str) -> None:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _agency_model(db: Session, agency_id: uuid.UUID) -> str:
+    """The one global chat model chosen by the agency owner."""
+    return db.execute(
+        select(Agency.ai_model).where(Agency.id == agency_id)
+    ).scalar_one_or_none() or DEFAULT_AGENCY_AI_MODEL
+
+
 def _transfer_number(value: str | None) -> str | None:
     try:
         return phone_calls.transfer_number(value)
@@ -90,21 +97,19 @@ def _transfer_number(value: str | None) -> str | None:
 @router.post("", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
 def create_agent(payload: AgentCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _validate_client(db, user, payload.client_id)
-    # Inject the agency's global model for chat agents; voice agents keep
-    # per-agent model validation as before.
-    if payload.kind != "voice" and not payload.model.strip():
-        from ..services.model_catalog import get_model as _gm
-        global_model = db.execute(
-            select(Agency.ai_model).where(Agency.id == user.agency_id)
-        ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
-        # Ensure the model exists in the catalog or is tolerated.
-        if _gm(global_model) is None:
-            payload.model = global_model  # tolerate seeded/missing catalog IDs
-        else:
-            payload.model = global_model
+    # Chat agents always use the agency's global model; a voice agent keeps
+    # its own per-agent voice model and is validated as before.
     if payload.kind == "voice":
         _check_voice_model(payload.model)
-    agent = Agent(agency_id=user.agency_id, **payload.model_dump(exclude={"transfer_number"}), transfer_number=_transfer_number(payload.transfer_number))
+        model = payload.model
+    else:
+        model = _agency_model(db, user.agency_id)
+    agent = Agent(
+        agency_id=user.agency_id,
+        **payload.model_dump(exclude={"transfer_number", "model"}),
+        model=model,
+        transfer_number=_transfer_number(payload.transfer_number),
+    )
     db.add(agent)
     db.commit()
     return _agent(db, user, agent.id)
@@ -133,19 +138,13 @@ async def update_agent(agent_id: uuid.UUID, payload: AgentUpdate, db: Session = 
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    # Inject the agency's global model for chat agents when model is not
-    # explicitly overridden; voice agents keep per-agent model validation.
-    if agent.kind != "voice" and ("model" not in values or not values.get("model", "").strip()):
-        from ..services.model_catalog import get_model as _gm
-        global_model = db.execute(
-            select(Agency.ai_model).where(Agency.id == user.agency_id)
-        ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
-        if _gm(global_model) is None:
-            values["model"] = global_model  # tolerate seeded/missing catalog IDs
-        else:
-            values["model"] = global_model
-    if agent.kind == "voice" and "model" in values:
-        _check_voice_model(values["model"])
+    # Chat agents always follow the agency's global model, even if a payload
+    # tries to override it. Voice agents keep per-agent voice model validation.
+    if agent.kind == "voice":
+        if "model" in values:
+            _check_voice_model(values["model"])
+    else:
+        values["model"] = _agency_model(db, user.agency_id)
     if "transfer_number" in values:
         values["transfer_number"] = _transfer_number(values["transfer_number"])
     for key, value in values.items():

@@ -6,34 +6,37 @@ import { Alert } from "@/components/ui";
 import { api, messageFrom } from "@/lib/api";
 import { useLanguage, useT } from "@/lib/i18n";
 
-type UsageDay = { date: string; amount_idr: number; tokens: number; replies: number; input_tokens: number; output_tokens: number };
-type UsageModel = {
-  model: string;
-  label: string;
-  replies: number;
+type UsageDay = {
+  date: string;
+  amount_idr: number;
+  coins: number;
   tokens: number;
+  replies: number;
   input_tokens: number;
   output_tokens: number;
-  amount_idr: number;
 };
 type UsageEntry = {
   amount_idr: number;
+  coins: number;
   tokens: number;
   created_at: string;
-  model: string;
-  label: string;
   input_tokens: number;
   output_tokens: number;
-  billed: boolean;
 };
 type AiUsage = {
   ai_credit_balance_idr: number;
+  ai_credit_coins: number;
   ai_credit_expires_at: string | null;
   wallet_balance_idr: number;
+  wallet_coins: number;
   total_balance_idr: number;
+  total_coins: number;
+  coin_price_idr: number;
   spent_total_idr: number;
+  coins_spent_total: number;
   tokens_total: number;
   spent_30d_idr: number;
+  coins_spent_30d: number;
   tokens_30d: number;
   ai_paused: boolean;
   ai_pause_reason: string;
@@ -47,7 +50,6 @@ type AiUsage = {
   output_tokens_30d: number;
   avg_daily_spend_30d_idr: number;
   projected_days_left: number | null;
-  by_model: UsageModel[];
 };
 
 function rupiah(value: number): string {
@@ -62,9 +64,9 @@ function shortDate(iso: string, locale: string): string {
   return date.toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 
-/** The portal's AI monitoring: balances, spend, reply/token activity, a
- * 30-day chart, model breakdown and latest usage. Read-only; topping up
- * happens in the Billing tab. */
+/** The portal's AI monitoring in Coins: balance, coins spent, reply and
+ * token activity, a 30-day chart and the latest replies. Read-only; topping
+ * up happens in the Billing tab. */
 export function AiUsageView({ slug, onOpenBilling }: { slug: string; onOpenBilling: () => void }) {
   const t = useT();
   const { lang } = useLanguage();
@@ -107,6 +109,7 @@ export function AiUsageView({ slug, onOpenBilling }: { slug: string; onOpenBilli
     : Math.max(1, ...data.daily.map((day) => day.tokens));
   const barValue = (day: UsageDay) =>
     hasSpend30d ? day.amount_idr : hasReplies30d ? day.replies : day.tokens;
+  const coinsText = (coins: number) => coins.toLocaleString(locale);
 
   return (
     <div className="portal-ai-usage">
@@ -125,11 +128,11 @@ export function AiUsageView({ slug, onOpenBilling }: { slug: string; onOpenBilli
       <div className="ai-usage-kpis">
         <article className="ai-usage-kpi">
           <span className="kpi-label"><Coins size={15} /> {t("portal.aiUsage.remaining")}</span>
-          <strong className="ai-usage-amount">{rupiah(data.total_balance_idr)}</strong>
+          <strong className="ai-usage-amount">{t("portal.aiUsage.coinAmount", { coins: coinsText(data.total_coins) })}</strong>
           <small>
-            {t("portal.aiUsage.creditLine", { credit: rupiah(data.ai_credit_balance_idr) })}
+            {t("portal.aiUsage.creditLine", { coins: coinsText(data.ai_credit_coins) })}
             {" · "}
-            {t("portal.aiUsage.walletLine", { wallet: rupiah(data.wallet_balance_idr) })}
+            {t("portal.aiUsage.walletLine", { coins: coinsText(data.wallet_coins) })}
           </small>
           {data.ai_credit_expires_at && (
             <small>{t("portal.aiUsage.creditExpires", { date: dateLabel(data.ai_credit_expires_at) })}</small>
@@ -140,12 +143,12 @@ export function AiUsageView({ slug, onOpenBilling }: { slug: string; onOpenBilli
         </article>
         <article className="ai-usage-kpi">
           <span className="kpi-label"><TrendingDown size={15} /> {t("portal.aiUsage.spentTotal")}</span>
-          <strong className="ai-usage-amount">{rupiah(data.spent_total_idr)}</strong>
+          <strong className="ai-usage-amount">{t("portal.aiUsage.coinAmount", { coins: coinsText(data.coins_spent_total) })}</strong>
           <small>{t("portal.aiUsage.tokensTotal", { tokens: data.tokens_total.toLocaleString(locale) })}</small>
         </article>
         <article className="ai-usage-kpi">
           <span className="kpi-label"><Wallet size={15} /> {t("portal.aiUsage.spent30d")}</span>
-          <strong className="ai-usage-amount">{rupiah(data.spent_30d_idr)}</strong>
+          <strong className="ai-usage-amount">{t("portal.aiUsage.coinAmount", { coins: coinsText(data.coins_spent_30d) })}</strong>
           <small>
             {t("portal.aiUsage.spent30dMeta", {
               replies: data.replies_30d.toLocaleString(locale),
@@ -180,7 +183,7 @@ export function AiUsageView({ slug, onOpenBilling }: { slug: string; onOpenBilli
                 <div className="ai-usage-bar" key={day.date}>
                   <i style={{ height: `${Math.max(2, Math.round((barValue(day) / dayMax) * 100))}%` }} />
                   <span>
-                    {shortDate(day.date, locale)} · {rupiah(day.amount_idr)} ·{" "}
+                    {shortDate(day.date, locale)} · {t("portal.aiUsage.coinAmount", { coins: coinsText(day.coins) })} ·{" "}
                     {t("portal.aiUsage.repliesShort", { replies: day.replies.toLocaleString(locale) })} ·{" "}
                     {t("portal.aiUsage.tokensShort", { tokens: day.tokens.toLocaleString(locale) })}
                   </span>
@@ -200,43 +203,6 @@ export function AiUsageView({ slug, onOpenBilling }: { slug: string; onOpenBilli
 
       <section className="ai-usage-panel">
         <header>
-          <h3>{t("portal.aiUsage.modelsTitle")}</h3>
-        </header>
-        {data.by_model.length ? (
-          <div className="table-shell">
-            <table className="data-table ai-usage-table ai-usage-models">
-              <thead>
-                <tr>
-                  <th>{t("portal.aiUsage.colModel")}</th>
-                  <th>{t("portal.aiUsage.colReplies")}</th>
-                  <th>{t("portal.aiUsage.colTokens")}</th>
-                  <th>{t("portal.aiUsage.colAmount")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.by_model.map((item) => (
-                  <tr key={item.model}>
-                    <td>
-                      <strong>{item.label || item.model}</strong>
-                      {item.label && item.label !== item.model && (
-                        <small className="ai-usage-model-id">{item.model}</small>
-                      )}
-                    </td>
-                    <td>{item.replies.toLocaleString(locale)}</td>
-                    <td>{item.tokens.toLocaleString(locale)}</td>
-                    <td>{rupiah(item.amount_idr)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="muted">{t("portal.aiUsage.modelsEmpty")}</p>
-        )}
-      </section>
-
-      <section className="ai-usage-panel">
-        <header>
           <h3>{t("portal.aiUsage.recentTitle")}</h3>
         </header>
         {data.recent.length ? (
@@ -245,26 +211,16 @@ export function AiUsageView({ slug, onOpenBilling }: { slug: string; onOpenBilli
               <thead>
                 <tr>
                   <th>{t("portal.aiUsage.colDate")}</th>
-                  <th>{t("portal.aiUsage.colModel")}</th>
                   <th>{t("portal.aiUsage.colTokens")}</th>
-                  <th>{t("portal.aiUsage.colAmount")}</th>
+                  <th>{t("portal.aiUsage.colCoins")}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.recent.map((entry, index) => (
                   <tr key={`${entry.created_at}-${index}`}>
                     <td>{new Date(entry.created_at).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
-                    <td>
-                      <strong>{entry.label || entry.model || t("portal.aiUsage.modelUnknown")}</strong>
-                      {entry.model && entry.label && entry.label !== entry.model && (
-                        <small className="ai-usage-model-id">{entry.model}</small>
-                      )}
-                    </td>
                     <td>{entry.tokens.toLocaleString(locale)}</td>
-                    <td>
-                      {rupiah(entry.amount_idr)}
-                      {!entry.billed && <small className="ai-usage-unbilled">{t("portal.aiUsage.unbilled")}</small>}
-                    </td>
+                    <td>{t("portal.aiUsage.coinAmount", { coins: coinsText(entry.coins) })}</td>
                   </tr>
                 ))}
               </tbody>

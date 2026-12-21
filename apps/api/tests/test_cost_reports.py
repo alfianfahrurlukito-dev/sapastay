@@ -23,10 +23,14 @@ def _period() -> str:
 def _setup(client: TestClient):
     customer = client.post("/api/clients", json={"name": "Bistro", "is_active": True}).json()
     client.put("/api/providers/openrouter", json={"api_key": "secret"})
+    # The agency's one global chat model is what every chat agent uses.
+    chosen = client.patch("/api/agency", json={"ai_model": "openai/gpt-5.6-luna"})
+    assert chosen.status_code == 200, chosen.text
     agent = client.post("/api/agents", json={
         "client_id": customer["id"], "provider": "openrouter", "model": "openai/gpt-5.6-luna", "name": "Host",
         "instructions": "", "personality": "", "is_active": True,
     }).json()
+    assert agent["model"] == "openai/gpt-5.6-luna"
     conversation = client.post("/api/conversations", json={"agent_id": agent["id"]}).json()
     return customer, agent, conversation
 

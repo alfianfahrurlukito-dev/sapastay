@@ -18,7 +18,6 @@ type Draft = {
   brief_dos: string;
   brief_donts: string;
   is_active: boolean;
-  sapa_tier: string;
 };
 
 const emptyDraft: Draft = {
@@ -32,14 +31,7 @@ const emptyDraft: Draft = {
   brief_dos: "",
   brief_donts: "",
   is_active: true,
-  sapa_tier: "starter",
 };
-
-const SAPA_TIERS = [
-  { key: "starter", label: "portal.settings.agents.tierStarter", hint: "portal.settings.agents.tierStarterCopy" },
-  { key: "pro", label: "portal.settings.agents.tierPro", hint: "portal.settings.agents.tierProCopy" },
-  { key: "max", label: "portal.settings.agents.tierMax", hint: "portal.settings.agents.tierMaxCopy" },
-] as const;
 
 function draftOf(agent: PortalAgent): Draft {
   return {
@@ -53,7 +45,6 @@ function draftOf(agent: PortalAgent): Draft {
     brief_dos: agent.brief_dos,
     brief_donts: agent.brief_donts,
     is_active: agent.is_active,
-    sapa_tier: agent.sapa_tier || "starter",
   };
 }
 
@@ -129,15 +120,7 @@ export function AgentsView({ slug }: { slug: string }) {
                 <span className="agent-avatar"><Bot size={18} /></span>
                 <span>
                   <strong>{agent.name}</strong>
-                  <small>
-                    {agent.is_active ? t("portal.settings.agents.active") : t("portal.settings.agents.inactive")}
-                    {" · "}
-                    {SAPA_TIERS.find((tier) => tier.key === (agent.sapa_tier || "starter"))?.key === "pro"
-                      ? t("portal.settings.agents.tierPro")
-                      : SAPA_TIERS.find((tier) => tier.key === (agent.sapa_tier || "starter"))?.key === "max"
-                      ? t("portal.settings.agents.tierMax")
-                      : t("portal.settings.agents.tierStarter")}
-                  </small>
+                  <small>{agent.is_active ? t("portal.settings.agents.active") : t("portal.settings.agents.inactive")}</small>
                 </span>
               </button>
             ))}
@@ -242,27 +225,6 @@ function AgentForm({ slug, initial, agentId, onBack, onSaved }: {
               <textarea rows={3} value={draft.brief_donts} onChange={set("brief_donts")} />
             </label>
           </div>
-          <fieldset className="sapa-tier-picker">
-            <legend>{t("portal.settings.agents.tierTitle")}</legend>
-            <p>{t("portal.settings.agents.tierCopy")}</p>
-            <div className="sapa-tier-options">
-              {SAPA_TIERS.map((tier) => (
-                <label key={tier.key} className={`sapa-tier-option${draft.sapa_tier === tier.key ? " selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name="sapa_tier"
-                    value={tier.key}
-                    checked={draft.sapa_tier === tier.key}
-                    onChange={() => { setDraft((prev) => ({ ...prev, sapa_tier: tier.key })); setSaved(false); }}
-                  />
-                  <span>
-                    <strong>{t(tier.label)}</strong>
-                    <small>{t(tier.hint)}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
           <label className="switch-row">
             <span><strong>{draft.is_active ? t("portal.settings.agents.active") : t("portal.settings.agents.inactive")}</strong></span>
             <input type="checkbox" checked={draft.is_active} onChange={set("is_active")} />

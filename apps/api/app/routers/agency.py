@@ -1,13 +1,13 @@
 import re
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import Agency, User
+from ..models import Agency, Agent, User
 from ..schemas import AgencyOut, AgencyUpdate
 from ..slugs import slugify
 
@@ -48,14 +48,21 @@ def update_agency(
         values["slug"] = candidate
     if "brand_color" in values and not re.fullmatch(r"#[0-9a-fA-F]{6}", values["brand_color"] or ""):
         raise HTTPException(status_code=400, detail="The color must use the #075985 format")
-    if "ai_model" in values and values["ai_model"]:
-        # Validate the model exists in the catalog; tolerate seeded/missing catalog IDs.
+    if "ai_model" in values:
+        model_id = (values["ai_model"] or "").strip()
+        if not model_id:
+            raise HTTPException(status_code=400, detail="Choose an AI model")
         from ..services.model_catalog import get_model
-        if get_model(values["ai_model"]) is None:
-            # If the catalog doesn't have it (e.g., seeded test data), keep the value
-            # but warn so the admin knows it may not resolve at runtime.
-            pass
-        agency.ai_model = values["ai_model"]
+        if get_model(model_id) is None:
+            raise HTTPException(status_code=400, detail="That AI model is not available")
+        values["ai_model"] = model_id
+        if model_id != agency.ai_model:
+            # One global chat model: existing non-voice agents follow it too.
+            db.execute(
+                update(Agent)
+                .where(Agent.agency_id == agency.id, Agent.kind != "voice")
+                .values(model=model_id)
+            )
     for key, value in values.items():
         setattr(agency, key, value)
     db.commit()

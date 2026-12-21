@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 from .services.capture import CAPTURE_CHANNELS, FIELD_KEY_PATTERN, FIELD_KINDS
 from .services.model_catalog import DEFAULT_AUDIO_MODEL, DEFAULT_EMBEDDING_MODEL
+from .services.poketo import COIN_PRICE_IDR
 
 # OpenRouter slug: "vendor/model", optionally with a ":variant" suffix.
 MODEL_SLUG_PATTERN = r"^[a-z0-9-]+/[A-Za-z0-9._-]+(?::[a-z0-9-]+)?$"
@@ -970,46 +971,43 @@ class PortalReport(BaseModel):
 class PortalAiUsageDay(BaseModel):
     date: date
     amount_idr: float = 0
+    coins: int = 0
     tokens: int = 0
     replies: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
-
-
-class PortalAiUsageModel(BaseModel):
-    """One model's share of the portal's AI activity, all time."""
-
-    model: str
-    label: str
-    replies: int = 0
-    tokens: int = 0
-    input_tokens: int = 0
-    output_tokens: int = 0
-    amount_idr: float = 0
 
 
 class PortalAiUsageEntry(BaseModel):
+    """One neutral AI usage row: tokens and the coin deduction, never the
+    model, provider, or whether the reply was priced."""
+
     amount_idr: float = 0
+    coins: int = 0
     tokens: int = 0
     created_at: datetime
-    model: str = ""
-    label: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
-    billed: bool = False
 
 
 class PortalAiUsageOut(BaseModel):
-    """The portal's AI token monitoring: what is left to spend, what was
-    spent, and what the AI actually did, over all time and the last 30 days."""
+    """The portal's AI usage in Coins: what is left to spend, what was
+    spent in coins, and what the AI actually did, over all time and the last
+    30 days."""
 
     ai_credit_balance_idr: float = 0
+    ai_credit_coins: int = 0
     ai_credit_expires_at: datetime | None = None
     wallet_balance_idr: float = 0
+    wallet_coins: int = 0
     total_balance_idr: float = 0
+    total_coins: int = 0
+    coin_price_idr: int = COIN_PRICE_IDR
     spent_total_idr: float = 0
+    coins_spent_total: int = 0
     tokens_total: int = 0
     spent_30d_idr: float = 0
+    coins_spent_30d: int = 0
     tokens_30d: int = 0
     ai_paused: bool = False
     ai_pause_reason: str = ""
@@ -1023,7 +1021,6 @@ class PortalAiUsageOut(BaseModel):
     output_tokens_30d: int = 0
     avg_daily_spend_30d_idr: float = 0
     projected_days_left: int | None = None
-    by_model: list[PortalAiUsageModel] = Field(default_factory=list)
 
 
 class PortalDashboardMetric(BaseModel):

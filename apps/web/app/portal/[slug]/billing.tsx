@@ -1,42 +1,37 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, LoaderCircle, Wallet } from "lucide-react";
+import { LoaderCircle, Wallet } from "lucide-react";
 import { Alert } from "@/components/ui";
 import { api, messageFrom } from "@/lib/api";
 import { useLanguage, useT } from "@/lib/i18n";
 
-type PlanInfo = { price_idr: number; credit_idr: number; months: number };
-type PrepaidTerm = {
-  months: number;
-  discount_percent: number;
-  per_month_idr: { essential: number; complete: number };
-};
-type BillingEntry = { kind: string; amount_idr: number; tokens: number; note: string; created_at: string };
+type BillingEntry = { kind: string; amount_idr: number; coins: number; tokens: number; note: string; created_at: string };
 type BillingSummary = {
   billing_configured: boolean;
-  billing_tier: string;
   wallet_balance_idr: number;
+  wallet_coins: number;
   ai_credit_balance_idr: number;
+  ai_credit_coins: number;
   ai_credit_expires_at: string | null;
-  subscription_expires_at: string | null;
+  total_balance_idr: number;
+  total_coins: number;
   trial_ends_at: string | null;
   trial_active: boolean;
   trial_days_left: number;
   ai_paused: boolean;
   ai_pause_reason: string;
-  pms_setup_paid_at: string | null;
-  plans: {
-    essential: PlanInfo;
-    complete: PlanInfo;
-    pms_setup: { price_idr: number; paid: boolean };
-    topup_min_idr: number;
-    prepaid_terms?: PrepaidTerm[];
+  coins: {
+    price_idr: number;
+    per_pack: number;
+    pack_price_idr: number;
+    min_topup_idr: number;
+    min_topup_coins: number;
   };
   recent_entries: BillingEntry[];
 };
 
-const PRESETS = [50_000, 100_000, 299_000, 500_000];
+const PRESETS = [50_000, 100_000, 250_000, 500_000];
 
 function rupiah(value: number): string {
   const fraction = Number.isInteger(value) ? 0 : 2;
@@ -46,9 +41,8 @@ function rupiah(value: number): string {
 }
 
 /** The portal's Billing tab (admins only, gated by the billing.manage
- * permission): the free trial, balances, subscription plans, wallet
- * top-ups, and the PMS setup fee, all paid through Poketo. Nothing is
- * credited here — only the signed Poketo webhook credits the balances. */
+ * permission): the coin balances and coin top-ups, paid through Poketo.
+ * Nothing is credited here: only the signed Poketo webhook adds coins. */
 export function BillingView({ slug }: { slug: string }) {
   const t = useT();
   const { lang } = useLanguage();
@@ -57,8 +51,7 @@ export function BillingView({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const [amount, setAmount] = useState("100000");
-  const [months, setMonths] = useState(1);
+  const [amount, setAmount] = useState("50000");
 
   const load = useCallback(() => api<BillingSummary>(`/portal/${slug}/billing`), [slug]);
   useEffect(() => {
@@ -69,19 +62,16 @@ export function BillingView({ slug }: { slug: string }) {
   const dateLabel = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }) : "—";
   const kindLabel = (kind: string) =>
-    kind === "topup" ? t("portal.billing.kindTopup")
-    : kind === "subscription" ? t("portal.billing.kindSubscription")
-    : kind === "pms_setup" ? t("portal.billing.kindPmsSetup")
-    : kind === "trial" ? t("portal.billing.kindTrial")
-    : kind === "ai_debit" ? t("portal.billing.kindAiDebit")
-    : t("portal.billing.kindOther");
+    kind === "ai_debit" ? t("portal.billing.kindAiDebit")
+    : kind === "topup" ? t("portal.billing.kindTopup")
+    : t("portal.billing.kindAdjustment");
 
-  async function pay(payload: { kind: string; tier?: string; months?: number; amount_idr?: number }, key: string) {
+  async function pay(amountIdr: number, key: string) {
     setBusy(key); setError("");
     try {
       const res = await api<{ payment_url: string | null }>(`/portal/${slug}/billing/invoices`, {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ kind: "topup", amount_idr: amountIdr }),
       });
       if (!res.payment_url) throw new Error(t("portal.billing.noPaymentLink"));
       window.location.assign(res.payment_url);
@@ -95,47 +85,9 @@ export function BillingView({ slug }: { slug: string }) {
   if (!data) return error ? <Alert>{error}</Alert> : null;
 
   const amountValue = Number(amount.replace(/[^\d]/g, ""));
-  const topupValid = Number.isFinite(amountValue) && amountValue >= data.plans.topup_min_idr;
-  // The prepaid ladder the backend sends; monthly is always offered so an
-  // older deployment without the ladder still renders.
-  const terms: PrepaidTerm[] = data.plans.prepaid_terms?.length
-    ? data.plans.prepaid_terms
-    : [{ months: 1, discount_percent: 0, per_month_idr: { essential: data.plans.essential.price_idr, complete: data.plans.complete.price_idr } }];
-  const term = terms.find((candidate) => candidate.months === months) ?? terms[0];
-  const termLabel = (value: number) =>
-    value === 1 ? t("portal.billing.month1") : t("portal.billing.monthsMany", { months: String(value) });
-  const planCard = (key: "essential" | "complete") => {
-    const plan = data.plans[key];
-    const isCurrent = data.billing_tier === key && data.subscription_expires_at !== null;
-    const termTotal = Math.round(term.per_month_idr[key] * term.months);
-    const termCredit = plan.credit_idr * term.months;
-    return (
-      <div className="report-card" key={key}>
-        <h3>{key === "essential" ? t("portal.billing.essential") : t("portal.billing.complete")}</h3>
-        <div className="report-selects">
-          {terms.map((candidate) => (
-            <button type="button" key={candidate.months}
-              className={candidate.months === term.months ? "button primary" : "button"}
-              onClick={() => setMonths(candidate.months)}>
-              {candidate.discount_percent > 0
-                ? `${termLabel(candidate.months)} · −${candidate.discount_percent}%`
-                : termLabel(candidate.months)}
-            </button>
-          ))}
-        </div>
-        <p><strong>{rupiah(termTotal)}</strong>
-          {term.months > 1 ? ` · ${rupiah(term.per_month_idr[key])}/bln` : ""}</p>
-        <p>{term.months === 1
-          ? t("portal.billing.planIncludes", { credit: rupiah(plan.credit_idr).replace(/^Rp\s?/, "") })
-          : t("portal.billing.planIncludesMany", { credit: rupiah(termCredit).replace(/^Rp\s?/, ""), months: String(term.months) })}</p>
-        <button type="button" className="button primary" disabled={!data.billing_configured || busy !== ""}
-          onClick={() => pay({ kind: "subscription", tier: key, months: term.months }, key)}>
-          {busy === key ? <LoaderCircle className="spin" size={15} /> : null}
-          {isCurrent ? t("portal.billing.renew") : t("portal.billing.subscribe")}
-        </button>
-      </div>
-    );
-  };
+  const topupValid = Number.isFinite(amountValue) && amountValue >= data.coins.min_topup_idr;
+  const coinsForAmount = topupValid ? Math.floor(amountValue / data.coins.price_idr) : 0;
+  const coinText = (coins: number) => t("portal.billing.coinAmount", { coins: coins.toLocaleString(locale) });
 
   return (
     <div className="portal-settings">
@@ -171,24 +123,27 @@ export function BillingView({ slug }: { slug: string }) {
             </div>
           )}
           {!data.billing_configured && <Alert>{t("portal.billing.notConfigured")}</Alert>}
-          <p><strong>{t("portal.billing.currentPlan")}:</strong> {data.billing_tier === "essential" ? t("portal.billing.essential") : t("portal.billing.complete")}
-            {data.subscription_expires_at ? ` · ${t("portal.billing.subscriptionUntil", { date: dateLabel(data.subscription_expires_at) })}` : ` · ${t("portal.billing.noSubscription")}`}</p>
-          <p><strong>{t("portal.billing.aiCredit")}:</strong> {rupiah(data.ai_credit_balance_idr)}
-            {data.ai_credit_expires_at ? ` · ${t("portal.billing.aiCreditUntil", { date: dateLabel(data.ai_credit_expires_at) })}` : ""}</p>
-          <p><strong>{t("portal.billing.wallet")}:</strong> {rupiah(data.wallet_balance_idr)}</p>
+          <p>
+            <strong>{t("portal.billing.totalBalance")}:</strong> {coinText(data.total_coins)}{" "}
+            <span className="muted">({rupiah(data.total_balance_idr)})</span>
+          </p>
+          <p>
+            <strong>{t("portal.billing.aiCredit")}:</strong> {coinText(data.ai_credit_coins)}{" "}
+            <span className="muted">({rupiah(data.ai_credit_balance_idr)})</span>
+            {data.ai_credit_expires_at ? ` · ${t("portal.billing.aiCreditUntil", { date: dateLabel(data.ai_credit_expires_at) })}` : ""}
+          </p>
+          <p>
+            <strong>{t("portal.billing.wallet")}:</strong> {coinText(data.wallet_coins)}{" "}
+            <span className="muted">({rupiah(data.wallet_balance_idr)})</span>
+          </p>
           <p className="muted">{t("portal.billing.walletCopy")}</p>
-        </div>
-      </section>
-
-      <section className="form-section">
-        <div className="section-copy">
-          <h2>{t("portal.billing.plansTitle")}</h2>
-        </div>
-        <div className="form-fields">
-          <div className="report-columns">
-            {planCard("essential")}
-            {planCard("complete")}
-          </div>
+          <p className="muted">
+            {t("portal.billing.coinRate", {
+              price: rupiah(data.coins.price_idr).replace(/^Rp\s?/, ""),
+              coins: data.coins.per_pack.toLocaleString(locale),
+              pack: rupiah(data.coins.pack_price_idr).replace(/^Rp\s?/, ""),
+            })}
+          </p>
         </div>
       </section>
 
@@ -207,32 +162,20 @@ export function BillingView({ slug }: { slug: string }) {
             ))}
           </div>
           <label>{t("portal.billing.amountLabel")}
-            <input type="text" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="100000" />
+            <input type="text" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="50000" />
           </label>
-          <p className="muted">{t("portal.billing.topupMin", { min: rupiah(data.plans.topup_min_idr).replace(/^Rp\s?/, "") })}</p>
+          {topupValid && <p className="muted">{t("portal.billing.coinsForAmount", { coins: coinsForAmount.toLocaleString(locale) })}</p>}
+          <p className="muted">
+            {t("portal.billing.topupMin", {
+              min: rupiah(data.coins.min_topup_idr).replace(/^Rp\s?/, ""),
+              coins: data.coins.min_topup_coins.toLocaleString(locale),
+            })}
+          </p>
           <button type="button" className="button primary" disabled={!data.billing_configured || !topupValid || busy !== ""}
-            onClick={() => pay({ kind: "topup", amount_idr: amountValue }, "topup")}>
+            onClick={() => pay(amountValue, "topup")}>
             {busy === "topup" ? <LoaderCircle className="spin" size={15} /> : null}
             {busy === "topup" ? t("portal.billing.redirecting") : t("portal.billing.payTopup")}
           </button>
-        </div>
-      </section>
-
-      <section className="form-section">
-        <div className="section-copy">
-          <h2>{t("portal.billing.pmsTitle")}</h2>
-          <p>{t("portal.billing.pmsCopy")}</p>
-        </div>
-        <div className="form-fields">
-          {data.pms_setup_paid_at ? (
-            <p><CheckCircle2 size={15} /> {t("portal.billing.pmsPaid", { date: dateLabel(data.pms_setup_paid_at) })}</p>
-          ) : (
-            <button type="button" className="button primary" disabled={!data.billing_configured || busy !== ""}
-              onClick={() => pay({ kind: "pms_setup" }, "pms_setup")}>
-              {busy === "pms_setup" ? <LoaderCircle className="spin" size={15} /> : null}
-              {t("portal.billing.payPms")} · {rupiah(data.plans.pms_setup.price_idr)}
-            </button>
-          )}
         </div>
       </section>
 
@@ -244,10 +187,10 @@ export function BillingView({ slug }: { slug: string }) {
           {data.recent_entries.length ? data.recent_entries.map((entry, i) => (
             <p key={i}>
               <strong style={{ color: entry.amount_idr >= 0 ? "#0f8b76" : undefined }}>
-                {entry.amount_idr >= 0 ? "+" : "-"}{rupiah(Math.abs(entry.amount_idr))}
+                {entry.amount_idr >= 0 ? "+" : "-"}{coinText(entry.coins)}
               </strong>{" "}
               {kindLabel(entry.kind)} · {new Date(entry.created_at).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-              {entry.note ? <span className="muted"> · {entry.note}</span> : null}
+              <span className="muted"> · {rupiah(Math.abs(entry.amount_idr))}</span>
             </p>
           )) : <p className="muted">{t("portal.billing.noTransactions")}</p>}
         </div>

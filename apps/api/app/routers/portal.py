@@ -18,15 +18,15 @@ from types import SimpleNamespace
 
 from ..config import get_settings
 from ..database import get_db, new_session
-from ..models import Agency, Agent, AgentMediaAsset, AgentQA, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, KnowledgeDocument, LedgerEntry, Message, PortalUser, PushDevice, SocialChannel, SocialOAuthState, Team, UsageRecord, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
+from ..models import DEFAULT_AGENCY_AI_MODEL, Agency, Agent, AgentMediaAsset, AgentQA, CannedResponse, Client, Contact, ContactTag, ContactTagLink, Conversation, KnowledgeDocument, LedgerEntry, Message, PortalUser, PushDevice, SocialChannel, SocialOAuthState, Team, UsageRecord, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
 from ..portal_permissions import AGENTS_MANAGE, BILLING_MANAGE, CANNED_MANAGE, CHANNELS_MANAGE, CONTACTS_MANAGE, INBOX_DELETE, PROFILE_MANAGE, REPORTS_VIEW, TAGS_MANAGE, TEAMS_MANAGE, TEMPLATES_MANAGE, has_permission, permissions_for
 from ..ratelimit import login_rate_limit, public_asset_rate_limit
 from ..services.report_conversations import AD_FIELDS, ConversationListFilters, export_csv, facets, list_conversations
 from ..services import webpush
 from ..services import poketo
-from ..services.billing import billing_configured, create_invoice, effective_ai_credit, prepaid_terms, resolve_billing_tier, resolve_prepaid_months, subscription_price_idr, trial_active, trial_days_left, ai_access
+from ..services.billing import billing_configured, create_invoice, effective_ai_credit, trial_active, trial_days_left, ai_access
 from ..schemas import ConversationFacets, ConversationReportPage
-from ..schemas import PortalAiUsageDay, PortalAiUsageEntry, PortalAiUsageModel, PortalAiUsageOut, PortalDashboardChannel, PortalDashboardMetric, PortalDashboardOut, PortalDashboardRecent
+from ..schemas import PortalAiUsageDay, PortalAiUsageEntry, PortalAiUsageOut, PortalDashboardChannel, PortalDashboardMetric, PortalDashboardOut, PortalDashboardRecent
 from ..schemas import (
     ContactBlockOptions,
     ContactBlockUpdate,
@@ -94,7 +94,6 @@ from ..schemas import (
 )
 from ..security import create_portal_token, decode_portal_token, verify_password
 from ..services import channel_accounts
-from ..services.sapa_tiers import model_for_tier, tier_for_model
 from ..services.capture import field_definitions
 from ..services.contact_blocks import hard_block_unavailable, lift_hard_block, place_hard_block
 from ..services.contacts import display_name, merge_contacts, normalize_phone, rename_conversations
@@ -216,7 +215,10 @@ def _portal_user(
     # A cheap heartbeat: the portal polls every few seconds, so last_seen_at
     # tracks real presence with one write a minute at most.
     now = now_utc()
-    if user.last_seen_at is None or (now - user.last_seen_at).total_seconds() > 60:
+    last_seen = user.last_seen_at
+    if last_seen is not None and last_seen.tzinfo is None:
+        last_seen = last_seen.replace(tzinfo=timezone.utc)
+    if last_seen is None or (now - last_seen).total_seconds() > 60:
         user.last_seen_at = now
         db.commit()
     return user
@@ -393,12 +395,28 @@ def portal_me(
 
 
 class PortalInvoiceCreate(BaseModel):
-    """A self-service payment from the portal's Billing tab."""
+    """A self-service coin top-up from the portal's Billing tab."""
 
-    kind: Literal["topup", "subscription", "pms_setup"] = "topup"
-    tier: Literal["essential", "complete"] | None = None
-    months: int = 1
+    kind: Literal["topup"] = "topup"
     amount_idr: int | None = None
+
+
+def _coins_for(amount_idr: float | None) -> int:
+    """Whole coins represented by a rupiah amount (1 coin = Rp50)."""
+    value = float(amount_idr or 0)
+    if value <= 0:
+        return 0
+    return int(value // poketo.COIN_PRICE_IDR)
+
+
+def _portal_ledger_note(entry: LedgerEntry) -> str:
+    """The note shown in the portal never reveals the AI model, provider or
+    legacy plan, including on rows written before the Coins model."""
+    if entry.kind == "ai_debit":
+        return "AI reply"
+    if entry.kind in ("topup", "subscription", "pms_setup"):
+        return "Coin top-up"
+    return entry.note
 
 
 @router.get("/{slug}/billing", dependencies=[Depends(require_permission(BILLING_MANAGE))])
@@ -407,10 +425,11 @@ def portal_billing(
     client: Client = Depends(_portal_client),
     db: Session = Depends(get_db),
 ):
-    """The business's balances and plan prices, for the portal Billing tab.
-    Admin only: agents work the inbox and never see money."""
-    settings = get_settings()
+    """The business's coin balance and top-up settings, for the portal Billing
+    tab. Admin only: agents work the inbox and never see money."""
     ai_credit, ai_credit_expires_at = effective_ai_credit(client)
+    wallet = float(client.wallet_balance_idr or 0)
+    total_balance = float(ai_credit or 0) + wallet
     entries = db.execute(
         select(LedgerEntry)
         .where(LedgerEntry.client_id == client.id, LedgerEntry.agency_id == client.agency_id)
@@ -419,41 +438,32 @@ def portal_billing(
     ).scalars().all()
     return {
         "billing_configured": billing_configured(),
-        "billing_tier": resolve_billing_tier(client.billing_tier),
-        "wallet_balance_idr": float(client.wallet_balance_idr or 0),
+        "wallet_balance_idr": wallet,
+        "wallet_coins": _coins_for(wallet),
         "ai_credit_balance_idr": float(ai_credit or 0),
+        "ai_credit_coins": _coins_for(float(ai_credit or 0)),
         "ai_credit_expires_at": ai_credit_expires_at,
-        "subscription_expires_at": client.subscription_expires_at,
+        "total_balance_idr": total_balance,
+        "total_coins": _coins_for(total_balance),
         "trial_ends_at": client.trial_ends_at,
         "trial_active": trial_active(client),
         "trial_days_left": trial_days_left(client),
         "ai_paused": not ai_access(client)[0],
         "ai_pause_reason": ai_access(client)[1],
-        "pms_setup_paid_at": client.pms_setup_paid_at,
-        "plans": {
-            "essential": {
-                "price_idr": settings.billing_essential_price_idr,
-                "credit_idr": settings.billing_essential_credit_idr,
-                "months": settings.billing_subscription_months,
-            },
-            "complete": {
-                "price_idr": settings.billing_subscription_price_idr,
-                "credit_idr": settings.billing_complete_credit_idr,
-                "months": settings.billing_subscription_months,
-            },
-            "pms_setup": {
-                "price_idr": settings.billing_pms_setup_price_idr,
-                "paid": client.pms_setup_paid_at is not None,
-            },
-            "topup_min_idr": poketo.MIN_INVOICE_IDR,
-            "prepaid_terms": prepaid_terms(settings),
+        "coins": {
+            "price_idr": poketo.COIN_PRICE_IDR,
+            "per_pack": poketo.COINS_PER_PACK,
+            "pack_price_idr": poketo.COIN_PACK_PRICE_IDR,
+            "min_topup_idr": poketo.MIN_INVOICE_IDR,
+            "min_topup_coins": poketo.coins_from_idr(poketo.MIN_INVOICE_IDR),
         },
         "recent_entries": [
             {
                 "kind": entry.kind,
                 "amount_idr": float(entry.amount_idr or 0),
+                "coins": _coins_for(abs(float(entry.amount_idr or 0))),
                 "tokens": entry.tokens,
-                "note": entry.note,
+                "note": _portal_ledger_note(entry),
                 "created_at": entry.created_at,
             }
             for entry in entries
@@ -468,18 +478,11 @@ def portal_create_billing_invoice(
     client: Client = Depends(_portal_client),
     db: Session = Depends(get_db),
 ):
-    """Start a self-service payment; the signed Poketo webhook is
-    what credits the balance, never this response."""
+    """Start a self-service coin top-up; the signed Poketo webhook is what
+    credits the wallet balance, never this response."""
     if not billing_configured():
         raise HTTPException(status_code=503, detail="Billing is not configured on this deployment")
-    settings = get_settings()
-    tier = resolve_billing_tier(payload.tier, client.billing_tier)
-    months = resolve_prepaid_months(settings, payload.months) if payload.kind == "subscription" else 1
     amount = payload.amount_idr
-    if amount is None and payload.kind == "subscription":
-        amount = subscription_price_idr(settings, tier, months)
-    if amount is None and payload.kind == "pms_setup":
-        amount = settings.billing_pms_setup_price_idr
     if amount is None or amount < poketo.MIN_INVOICE_IDR:
         raise HTTPException(
             status_code=422,
@@ -489,10 +492,10 @@ def portal_create_billing_invoice(
         invoice = create_invoice(
             db,
             client=client,
-            kind=payload.kind,
+            kind="topup",
             amount_idr=amount,
-            tier=tier,
-            months=months,
+            tier=None,
+            months=1,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -500,7 +503,8 @@ def portal_create_billing_invoice(
         "payment_url": invoice.get("redirect_url") or invoice.get("paymentUrl") or invoice.get("payment_url"),
         "order_id": invoice.get("order_id"),
         "amount_idr": amount,
-        "kind": payload.kind,
+        "coins": _coins_for(amount),
+        "kind": "topup",
     }
 
 
@@ -725,24 +729,15 @@ def portal_create_agent(
     db: Session = Depends(get_db),
 ):
     data = payload.model_dump()
-    # Remove sapa_tier; inject the agency's global model for chat agents.
-    # Portal agents cannot choose model/provider/tier — the agency superadmin
-    # chooses one global model via Agency.ai_model.
-    tier_key = data.pop("sapa_tier", None)
-    if not data.get("model", "").strip():
-        # No model provided: inject the agency's global model.
-        global_model = db.execute(
-            select(Agency.ai_model).where(Agency.id == client.agency_id)
-        ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
-        data["model"] = global_model
-    else:
-        # Model explicitly provided (e.g. from tier lookup); keep it as-is
-        # but ensure it's retained even if empty string falls through.
-        data["model"] = data.get("model", "")
+    # Portal agents cannot choose model, provider or tier: every chat agent
+    # uses the agency's one global model chosen in the agency console.
+    global_model = db.execute(
+        select(Agency.ai_model).where(Agency.id == client.agency_id)
+    ).scalar_one_or_none() or DEFAULT_AGENCY_AI_MODEL
     agent = Agent(
         agency_id=client.agency_id,
         client_id=client.id,
-        model=data.get("model", ""),
+        model=global_model,
         prompt_language=PORTAL_AGENT_PROMPT_LANGUAGE,
         **data,
     )
@@ -772,19 +767,12 @@ def portal_update_agent(
 ):
     agent = _portal_agent(db, client, agent_id)
     values = payload.model_dump(exclude_unset=True)
-    # Remove sapa_tier; inject the agency's global model for chat agents.
-    # Portal agents cannot choose model/provider/tier — the agency superadmin
-    # chooses one global model via Agency.ai_model.
-    tier_key = values.pop("sapa_tier", None)
-    if not values.get("model", "").strip():
-        # No model override: inject the agency's global model for chat agents.
-        # Voice agents keep their per-agent model (already set).
-        if agent.kind != "voice":
-            global_model = db.execute(
-                select(Agency.ai_model).where(Agency.id == client.agency_id)
-            ).scalar_one_or_none() or "deepseek/deepseek-v4.1-flash"
-            values["model"] = global_model
-        # else: voice agent model stays as-is
+    # Portal users never choose the model. Chat agents follow the agency's
+    # global model; voice agents keep their own configured voice model.
+    if agent.kind != "voice":
+        values["model"] = db.execute(
+            select(Agency.ai_model).where(Agency.id == client.agency_id)
+        ).scalar_one_or_none() or DEFAULT_AGENCY_AI_MODEL
     for key, value in values.items():
         setattr(agent, key, value)
     db.commit()
@@ -2436,17 +2424,18 @@ def portal_ai_usage(
     client: Client = Depends(_portal_client),
     db: Session = Depends(get_db),
 ):
-    """The portal's AI token monitoring. ``tz_offset`` is the viewer's UTC
+    """The portal's AI usage in Coins. ``tz_offset`` is the viewer's UTC
     offset in minutes as JavaScript reports it (positive west), so days group
     the way the operator's clock reads them. Only the balances and the AI
     debits the client's own ledger holds are shown, never another client's.
 
-    Billed spend comes from the client's AI debits, while replies, tokens and
-    model activity come from usage records (including free and unbilled
-    replies) scoped through the client's agents and conversations."""
+    Coin deductions come from the client's AI debits, while replies and
+    tokens come from usage records scoped through the client's agents and
+    conversations. Responses are model-neutral: no model ids, labels, or
+    billed/unbilled flags reach the portal."""
     ai_credit, ai_credit_expires_at = effective_ai_credit(client)
-    ai_credit = ai_credit or 0
-    wallet = client.wallet_balance_idr or 0
+    ai_credit = float(ai_credit or 0)
+    wallet = float(client.wallet_balance_idr or 0)
     spent_filters = (
         LedgerEntry.client_id == client.id,
         LedgerEntry.agency_id == client.agency_id,
@@ -2551,6 +2540,7 @@ def portal_ai_usage(
         daily.append(PortalAiUsageDay(
             date=day,
             amount_idr=amount_idr,
+            coins=_coins_for(amount_idr),
             tokens=tokens,
             replies=replies,
             input_tokens=input_tokens,
@@ -2566,76 +2556,8 @@ def portal_ai_usage(
     input_tokens_30d = sum(day.input_tokens for day in daily)
     output_tokens_30d = sum(day.output_tokens for day in daily)
     avg_daily = round(spent_30d / 30, 2)
-    total_balance = float(ai_credit + wallet)
+    total_balance = ai_credit + wallet
     projected_days_left = int(total_balance // avg_daily) if avg_daily > 0 else None
-
-    def model_label(model: str) -> str:
-        tier = tier_for_model(model)
-        return tier.label if tier is not None else (model or "AI")
-
-    model_rows = db.execute(
-        usage_query(
-            UsageRecord.model,
-            func.count(UsageRecord.id),
-            func.coalesce(func.sum(UsageRecord.input_tokens), 0),
-            func.coalesce(func.sum(UsageRecord.output_tokens), 0),
-        ).group_by(UsageRecord.model)
-    ).all()
-    models: dict[str, dict] = {}
-    for model, replies, input_tokens, output_tokens in model_rows:
-        key = (model or "").strip() or "unknown"
-        input_tokens = int(input_tokens or 0)
-        output_tokens = int(output_tokens or 0)
-        models[key] = {
-            "model": key,
-            "label": model_label(key),
-            "replies": int(replies or 0),
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "tokens": input_tokens + output_tokens,
-            "amount_idr": 0.0,
-        }
-
-    def ledger_head(note: str) -> tuple[str, str]:
-        head = (note or "").split(";", 1)[0].strip()
-        match = re.match(r"^(.*?)\s*\[([^\]]+)\]$", head)
-        if match:
-            return match.group(1).strip(), match.group(2).strip()
-        return head, head
-
-    if spent_total:
-        cost_rows = db.execute(
-            select(LedgerEntry.note, LedgerEntry.amount_idr, LedgerEntry.tokens).where(*spent_filters)
-        ).all()
-        for note, amount, tokens in cost_rows:
-            ledger_model, label = ledger_head(note)
-            key = None
-            if label:
-                key = next((name for name, item in models.items() if item["label"] == label), None)
-            if key is None and ledger_model:
-                key = next((name for name in models if ledger_model == name or ledger_model.endswith("/" + name)), None)
-            if key is None:
-                key = ledger_model or label or "unknown"
-                models.setdefault(key, {
-                    "model": key,
-                    "label": label or model_label(key),
-                    "replies": 0,
-                    "input_tokens": 0,
-                    "output_tokens": 0,
-                    "tokens": 0,
-                    "amount_idr": 0.0,
-                })
-            models[key]["amount_idr"] += float(-(amount or 0))
-            if not models[key]["replies"]:
-                # A legacy debit without a usage record still counts as one reply
-                # and carries its tokens.
-                models[key]["replies"] += 1
-                models[key]["tokens"] += int(tokens or 0)
-    by_model = sorted(
-        (PortalAiUsageModel(**item) for item in models.values()),
-        key=lambda item: (item.amount_idr, item.replies, item.tokens),
-        reverse=True,
-    )
 
     usage_recent = db.scalars(
         usage_query(UsageRecord)
@@ -2656,17 +2578,15 @@ def portal_ai_usage(
     recent_entries: list[PortalAiUsageEntry] = []
     for record in usage_recent:
         ledger = ledger_for_usage.get(f"usage:{record.id}")
-        model = (record.model or "").strip()
+        amount_idr = float(-(ledger.amount_idr or 0)) if ledger is not None else 0.0
         input_tokens, output_tokens = int(record.input_tokens or 0), int(record.output_tokens or 0)
         recent_entries.append(PortalAiUsageEntry(
-            amount_idr=float(-(ledger.amount_idr or 0)) if ledger is not None else 0.0,
+            amount_idr=amount_idr,
+            coins=_coins_for(amount_idr),
             tokens=input_tokens + output_tokens,
             created_at=record.created_at,
-            model=model,
-            label=model_label(model),
             input_tokens=input_tokens,
             output_tokens=output_tokens,
-            billed=ledger is not None,
         ))
     ledger_recent = db.scalars(
         select(LedgerEntry).where(*spent_filters).order_by(LedgerEntry.created_at.desc()).limit(20)
@@ -2674,26 +2594,30 @@ def portal_ai_usage(
     for row in ledger_recent:
         if row.reference in usage_refs:
             continue
-        model, label = ledger_head(row.note)
+        amount_idr = float(-(row.amount_idr or 0))
         recent_entries.append(PortalAiUsageEntry(
-            amount_idr=float(-(row.amount_idr or 0)),
+            amount_idr=amount_idr,
+            coins=_coins_for(amount_idr),
             tokens=int(row.tokens or 0),
             created_at=row.created_at,
-            model=model,
-            label=label,
-            billed=True,
         ))
     recent_entries.sort(key=lambda item: entry_time(item.created_at), reverse=True)
 
     allowed, reason = ai_access(client)
     return PortalAiUsageOut(
-        ai_credit_balance_idr=float(ai_credit),
+        ai_credit_balance_idr=ai_credit,
+        ai_credit_coins=_coins_for(ai_credit),
         ai_credit_expires_at=ai_credit_expires_at,
-        wallet_balance_idr=float(wallet),
+        wallet_balance_idr=wallet,
+        wallet_coins=_coins_for(wallet),
         total_balance_idr=total_balance,
+        total_coins=_coins_for(total_balance),
+        coin_price_idr=poketo.COIN_PRICE_IDR,
         spent_total_idr=float(spent_total or 0),
+        coins_spent_total=_coins_for(spent_total),
         tokens_total=tokens_total,
         spent_30d_idr=spent_30d,
+        coins_spent_30d=_coins_for(spent_30d),
         tokens_30d=tokens_30d,
         ai_paused=not allowed,
         ai_pause_reason=reason,
@@ -2707,7 +2631,6 @@ def portal_ai_usage(
         output_tokens_30d=output_tokens_30d,
         avg_daily_spend_30d_idr=avg_daily,
         projected_days_left=projected_days_left,
-        by_model=by_model,
     )
 
 

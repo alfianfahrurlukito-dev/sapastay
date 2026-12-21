@@ -29,9 +29,9 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import Agent, Client, LedgerEntry, PaymentInvoice, UsageRecord, new_uuid, now_utc
-from . import poketo, sapa_tiers
+from . import poketo
 from .usage import register_usage_hook
-from .poketo import COIN_PRICE_IDR, COINS_PER_PACK, COIN_PACK_PRICE_IDR
+from .poketo import COIN_PRICE_IDR
 
 logger = logging.getLogger(__name__)
 
@@ -126,9 +126,9 @@ def trial_days_left(client: Client, now=None) -> int:
 # are stable (the portal maps them to its own copy); anything unknown falls
 # back to the generic sentence.
 PAUSE_NOTICES = {
-    "trial_ended": "The free trial ended, so AI replies are paused. The hotel can pick a plan in its portal Billing tab.",
+    "trial_ended": "The free trial ended, so AI replies are paused. The hotel can top up coins in its portal Billing tab.",
     "subscription_ended": "The subscription expired, so AI replies are paused. The hotel can renew in its portal Billing tab.",
-    "credit_exhausted": "The AI credit and wallet are empty, so AI replies are paused. The hotel can top up in its portal Billing tab.",
+    "credit_exhausted": "The coin balance is empty, so AI replies are paused. The hotel can top up coins in its portal Billing tab.",
 }
 
 
@@ -218,7 +218,8 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
     settings = get_settings()
 
     # --- Coins model: fixed 1 coin (Rp50) per reply only for purpose == "reply" ---
-    if getattr(record, "purpose", None) != "reply":
+    purpose = getattr(record, "purpose", None) or "reply"
+    if purpose != "reply":
         # Non-reply purposes (summary, call, closing_task, media, etc.) stay
         # unbilled; their usage remains visible in the portal without ledger debit.
         return
@@ -246,8 +247,9 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
     client.ai_credit_balance_idr = available_credit - from_credit
     client.ai_credit_expires_at = credit_expires_at
     client.wallet_balance_idr -= from_wallet
-    # Legacy note parsing: record provider + model + coin charge.
-    note = f"{record.provider}/{record.model}; AI credit Rp{poketo._money(from_credit)}, wallet Rp{poketo._money(from_wallet)}"
+    # Keep the ledger note neutral: the client portal shows it, and hotels
+    # should only see the coin charge, never the underlying model or split.
+    note = f"AI reply (1 coin); AI credit Rp{_money(from_credit)}, wallet Rp{_money(from_wallet)}"
     db.add(
         LedgerEntry(
             id=new_uuid(),
@@ -263,7 +265,7 @@ def debit_usage(db: Session, record: UsageRecord, completion, conversation=None,
 
 
 def _money(value) -> str:
-    """Rupiah for a ledger note: whole amounts without decimals, fractions with two."""
+    """Rupiah amount for a ledger note: whole amounts without decimals, fractions with two."""
     number = Decimal(str(value))
     return f"{number:,.0f}" if number == number.to_integral_value() else f"{number:,.2f}"
 

@@ -122,11 +122,58 @@ def test_the_model_cannot_be_forced_from_the_portal(owner_client: TestClient):
 
     agency_view = owner_client.get(f"/api/agents/{created.json()['id']}")
     # Portal users cannot override the agency's global model for chat agents.
-    # The global model (deepseek/deepseek-v4.1-flash) is injected; explicit model
-    # in the payload is kept only when the agent is not a chat kind (voice), but
-    # here the agent defaults to chat, so the global model is shown.
     assert agency_view.json()["model"] == "deepseek/deepseek-v4.1-flash"
     assert agency_view.json()["provider"] == "openrouter"
+
+
+def test_agency_owner_chooses_one_global_model_for_chat_agents(owner_client: TestClient):
+    customer = _portal_setup(owner_client, "Global Co", "global")
+    slug = customer["portal_slug"]
+
+    # Voice agents keep their own per-agent voice model.
+    voice = owner_client.post("/api/agents", json={
+        "client_id": customer["id"], "kind": "voice", "name": "Voice",
+        "model": "eleven_realtime_v1_mini", "is_active": True,
+    })
+    assert voice.status_code == 201, voice.text
+    assert voice.json()["model"] == "eleven_realtime_v1_mini"
+
+    # A chat agent ignores a model from the payload and uses the agency's.
+    chat = owner_client.post("/api/agents", json={
+        "client_id": customer["id"], "name": "Chat", "model": "openai/gpt-5",
+    })
+    assert chat.status_code == 201, chat.text
+    assert chat.json()["model"] == "deepseek/deepseek-v4.1-flash"
+
+    assert owner_client.patch("/api/agency", json={"ai_model": "  "}).status_code == 400
+    assert owner_client.patch("/api/agency", json={"ai_model": "not-a-model"}).status_code == 400
+    assert owner_client.get("/api/agency").json()["ai_model"] == "deepseek/deepseek-v4.1-flash"
+
+    chosen = owner_client.patch("/api/agency", json={"ai_model": "openai/gpt-5.6-luna"})
+    assert chosen.status_code == 200, chosen.text
+    assert chosen.json()["ai_model"] == "openai/gpt-5.6-luna"
+    # Existing chat agents follow the one global model; voice agents stay put.
+    assert owner_client.get(f"/api/agents/{chat.json()['id']}").json()["model"] == "openai/gpt-5.6-luna"
+    assert owner_client.get(f"/api/agents/{voice.json()['id']}").json()["model"] == "eleven_realtime_v1_mini"
+
+    # Updating a chat agent cannot override the global model.
+    updated = owner_client.patch(f"/api/agents/{chat.json()['id']}", json={"model": "openai/gpt-5"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["model"] == "openai/gpt-5.6-luna"
+
+    # Portal-created and updated chat agents also follow the global model.
+    _sign_in(owner_client, customer, "admin@global.co")
+    created = owner_client.post(f"/api/portal/{slug}/agents", json={
+        "name": "Portal host", "model": "openai/gpt-5",
+    })
+    assert created.status_code == 201, created.text
+    created_id = created.json()["id"]
+    assert owner_client.get(f"/api/agents/{created_id}").json()["model"] == "openai/gpt-5.6-luna"
+    portal_updated = owner_client.patch(f"/api/portal/{slug}/agents/{created_id}", json={
+        "name": "Renamed", "model": "openai/gpt-5",
+    })
+    assert portal_updated.status_code == 200, portal_updated.text
+    assert owner_client.get(f"/api/agents/{created_id}").json()["model"] == "openai/gpt-5.6-luna"
 
 
 def test_staff_cannot_manage_agents(owner_client: TestClient):

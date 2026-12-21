@@ -10,13 +10,17 @@ import { PhoneAccounts } from "@/components/phone-accounts";
 import { useToast } from "@/components/toast";
 import { api, messageFrom } from "@/lib/api";
 import { useT, type TranslateFn } from "@/lib/i18n";
-import { PROVIDERS } from "@/lib/providers";
+import { Combobox } from "@/components/combobox";
+import { DEFAULT_PROVIDER, modelsFor, modelOptionsFor, PROVIDERS } from "@/lib/providers";
+import { narrowModels, useAvailableModels } from "@/lib/use-available-models";
 import type { Agency, Provider, ProviderTest } from "@/types";
 
 export default function SettingsPage() {
   const t = useT();
   const toast = useToast();
+  const available = useAvailableModels();
   const [agency, setAgency] = useState<Agency | null>(null);
+  const [aiModel, setAiModel] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [busy, setBusy] = useState(false);
   const [logoVersion, setLogoVersion] = useState(0);
@@ -24,7 +28,7 @@ export default function SettingsPage() {
 
   const load = async () => {
     const [a, p] = await Promise.all([api<Agency>("/agency"), api<Provider[]>("/providers")]);
-    setAgency(a); setProviders(p);
+    setAgency(a); setAiModel(a.ai_model); setProviders(p);
   };
   useEffect(() => { load(); }, []);
 
@@ -32,8 +36,18 @@ export default function SettingsPage() {
     event.preventDefault(); setBusy(true);
     const data = new FormData(event.currentTarget);
     try {
-      setAgency(await api<Agency>("/agency", { method: "PATCH", body: JSON.stringify({ name: data.get("name"), slug: data.get("slug"), brand_color: data.get("brand_color") }) }));
+      const saved = await api<Agency>("/agency", { method: "PATCH", body: JSON.stringify({ name: data.get("name"), slug: data.get("slug"), brand_color: data.get("brand_color") }) });
+      setAgency(saved); setAiModel(saved.ai_model);
       toast.success(t("settings.index.agencySaved"));
+    } catch (err) { toast.error(messageFrom(err)); } finally { setBusy(false); }
+  }
+  async function saveAiModel() {
+    if (!aiModel.trim()) return;
+    setBusy(true);
+    try {
+      const updated = await api<Agency>("/agency", { method: "PATCH", body: JSON.stringify({ ai_model: aiModel.trim() }) });
+      setAgency(updated); setAiModel(updated.ai_model);
+      toast.success(t("settings.index.aiModelSaved"));
     } catch (err) { toast.error(messageFrom(err)); } finally { setBusy(false); }
   }
   async function uploadLogo(file?: File) {
@@ -70,11 +84,23 @@ export default function SettingsPage() {
   }
 
   if (!agency) return <div className="page"><PageHead eyebrow={t("settings.index.eyebrow")} title={t("settings.index.title")} description={t("settings.index.description")} /><FormSkeleton sections={2} /></div>;
+  const modelPicker = (() => {
+    const allowed = narrowModels(modelsFor(DEFAULT_PROVIDER), available?.chat?.[DEFAULT_PROVIDER]);
+    const known = modelOptionsFor(DEFAULT_PROVIDER).filter((item) => allowed.includes(item.id));
+    const ordered = [...known.filter((item) => item.recommended), ...known.filter((item) => !item.recommended)].map((item) => item.id);
+    const options = [...ordered, ...allowed.filter((id) => !ordered.includes(id))];
+    const labels = Object.fromEntries(known.map((item) => [item.id, item.label]));
+    const groupLabel = (g: string) => g === "fast" ? t("agents.wizard.modelGroupFast") : g === "balanced" ? t("agents.wizard.modelGroupBalanced") : t("agents.wizard.modelGroupCapable");
+    const tags = Object.fromEntries(known.map((item) => [item.id, item.recommended ? t("agents.wizard.modelBadgeRecommended") : groupLabel(item.group)]));
+    return <Combobox value={aiModel} onChange={setAiModel} options={options} labels={labels} tags={tags} placeholder={t("settings.index.aiModelPlaceholder")} />;
+  })();
   return <div className="page"><PageHead eyebrow={t("settings.index.eyebrow")} title={t("settings.index.title")} description={t("settings.index.description")} />
 
     <form className="page-form" onSubmit={saveIdentity}><section className="form-section"><div className="section-copy"><h2>{t("settings.index.identityHeading")}</h2><p>{t("settings.index.identityCopy")}</p></div><div className="form-fields"><div className="logo-editor"><button type="button" className="logo-preview" onClick={() => fileRef.current?.click()}>{agency.logo_url ? <img src={`${agency.logo_url}?v=${logoVersion}`} alt={t("settings.index.logoAlt")} /> : <ImagePlus size={24} />}</button><div><strong>{t("settings.index.logoLabel")}</strong><small>{t("settings.index.logoHint")}</small><div><button type="button" className="text-button" onClick={() => fileRef.current?.click()}>{t("settings.index.change")}</button>{agency.logo_url && <button type="button" className="text-button danger-text" onClick={deleteLogo}><Trash2 size={14} /> {t("settings.index.remove")}</button>}</div></div><input ref={fileRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => uploadLogo(e.target.files?.[0])} /></div><div className="form-grid"><label>{t("settings.index.agencyName")}<input name="name" required defaultValue={agency.name} /></label><label>{t("settings.index.identifier")}<input name="slug" required defaultValue={agency.slug} /></label></div><label>{t("settings.index.brandColor")}<div className="color-input"><input type="color" name="brand_color" defaultValue={agency.brand_color} /><input defaultValue={agency.brand_color} readOnly /></div></label><button className="button primary align-start" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin" /> : <Save size={17} />} {t("settings.index.saveIdentity")}</button></div></section></form>
 
     {(agency.ios_app_url || agency.android_app_url) && <section className="form-section"><div className="section-copy"><h2>{t("settings.index.mobileAppHeading")}</h2><p>{t("settings.index.mobileAppCopy")}</p></div><div className="form-fields"><AppLinks ios={agency.ios_app_url} android={agency.android_app_url} /></div></section>}
+
+    <section className="form-section"><div className="section-copy"><h2>{t("settings.index.aiModelHeading")}</h2><p>{t("settings.index.aiModelCopy")}</p></div><div className="form-fields"><label>{t("settings.index.aiModelLabel")}{modelPicker}</label><span className="field-help">{t("settings.index.aiModelHint")}</span><button type="button" className="button primary align-start" disabled={busy || !aiModel.trim() || aiModel === agency.ai_model} onClick={saveAiModel}>{busy ? <LoaderCircle size={17} className="spin" /> : <Save size={17} />} {t("settings.index.saveAiModel")}</button></div></section>
 
     <section className="section-block"><div className="section-heading"><div><h2>{t("settings.providers.heading")}</h2><p>{t("settings.providers.copy")}</p></div></div>
       <div className="security-note"><ShieldCheck size={20} /><span><strong>{t("settings.index.privateCredentials")}</strong> {t("settings.index.privateCredentialsCopy")}</span></div>
